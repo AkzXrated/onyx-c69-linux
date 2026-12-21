@@ -72,9 +72,21 @@
   - **E-Ink offline check:** confirmed `ebc_set_timing_buf_16bits_v2` uses the exact same control bits `17..22` (bits `16`/`23` unused); confirmed `onyxconfig` has **no** separate `waveform.wbf`.
   - Updated stale doc references in [README.md](../README.md) and [MAINLINE_PLAN.md](MAINLINE_PLAN.md) (`ath10k_snoc`, no in-tree `tps65185` in `v6.19.14`).
 
+## 2026-12-21 — Session 3: E-Ink Offline RE Complete & Mainline `CONFIG_DRM_MSM` Stub DSI Live (`v6`)
+
+- **Completed Issue #2 (offline E-Ink RE):**
+  - Disassembled `tps6518x_display_enable` (`0x5e99f0`), `tps6518x_display_disable` (`0x5e9c48`), and `tps6518x_vcom_enable`/`disable` (`0x5ea224`/`0x5ea2a0`) from local stock `Image`; confirmed `reg 0x01` bit meanings (`0x0f` HV rails, `0x10` `VCOM_EN`, `0x20` `V3P3_EN`, `0x40` `STANDBY`, `0x80` `ACTIVE`), `GPIO 99` powerup, `GPIO 47` `pwrgood` poll (`72 ms`), and `GPIO 48` `vcom_ctrl`.
+  - **Caught critical mainline gap:** DTBO specifies `qcom,mdss-dsi-color-order = "rgb_swap_grb"` (`SWAP_GRB = 4` in `dsi.xml`), but mainline `dsi_host.c:824-825` hardcodes `REG_DSI_VID_CFG1 = 0` (`SWAP_RGB`). Added DT-gated `qcom,dsi-rgb-swap-grb` support locally in `dsi_host.c`.
+- **Completed Issue #3 (`out/c69-mainline-shim-v6.img`, RAM-only, HV rails strictly OFF):**
+  - Added [scripts/c69_drm.fragment](../scripts/c69_drm.fragment) (`CONFIG_DRM_MSM=y`, `DPU`, `DSI`, `14NM_PHY`, `DRM_KMS_HELPER=y`, `QCOM_OCMEM=n`, `QCOM_LLCC=n`), minimal `301×769 @ 90 Hz` 2-lane stub panel (`panel-onyx-c69-stub`), and wired `&mdss` / `&mdss_dsi0` (`vdda-supply = <&pm4125_l5>`, `qcom,dsi-rgb-swap-grb`) / `&mdss_dsi0_phy` in [dts/qcs2290-onyx-c69.dts](../dts/qcs2290-onyx-c69.dts).
+  - Booted straight to `0525:a4a2` in **6 s** (`0.42 ms` ping):
+    - `msm_dpu 5e01000.display-controller: bound 5e94000.dsi (ops dsi_ops)`
+    - `dpu hardware revision:0x60050000`, `Initialized msm 1.13.0 on minor 0`
+    - `/dev/dri/card0`, `/dev/dri/renderD128`, `/dev/fb0` (`msmdrmfb`, `301×769`, `32 bpp`, stride `1280`), `card0-DSI-1` `connected`/`enabled`/`301x769`.
+    - **Zero SMMU faults, zero underruns, no IRQ storm** (`msm` 7 IRQs, `dsi_isr` 1 IRQ; single boot-time `dsi_err_worker: status=5` at `t=0.62s`).
+
 ## Next Session Resume Checklist
-1. Bake static `rmtfs`, `tqftpserv`, `qrtr-lookup`, `regulatory.db*`, and Alpine `iw` + `wpa_supplicant` + `dropbear` into the bring-up `initramfs` (RAM-only `fastboot boot`) and verify `wlan0` Wi-Fi association + DHCP.
-2. Set `wlan0` MAC from `onyxconfig/mac_address` at boot (in userspace, never commit to git).
-3. Test `CONFIG_DRM_MSM` + stub `301×769 @ 90 Hz` DSI video-mode panel with HV rails OFF (`ENABLE=0x00`), verify **`rgb_swap_grb`** byte ordering in stock disassembly, then run a safe HV-shutoff **black → white → stripes** refresh test!
-4. Investigate `pm2250` SPMI charger/VADC monitoring & charge-disable control for safe continuous wall-power use.
-5. Once Wi-Fi, power safety, and E-Ink are validated in RAM, plan the **internal eMMC (`mmcblk0`)** **Alpine `aarch64` / Nura (formerly postmarketOS)** rootfs layout (repurposing Android OS space like `userdata` / `super`, while keeping `modem_a`, `onyxconfig`, `persist`, `dtbo_a/b`, and all `xbl_*`/`abl_*`/`tz_*`/`rpm_*` partitions untouched).
+1. Prototype safe userspace `/dev/fb0` (`301×769`) + `MXO4300` wake + `TPS6518x` power-up/down DC-balanced **black → white → stripes** test (unconditional HV shutoff on exit/`SIGINT`/`SIGTERM`).
+2. Bake static `rmtfs`, `tqftpserv`, `qrtr-lookup`, `regulatory.db*`, and Alpine `iw` + `wpa_supplicant` + `dropbear` into the bring-up `initramfs` (RAM-only `fastboot boot`) and verify `wlan0` Wi-Fi association + DHCP + runtime MAC from `onyxconfig/mac_address`.
+3. Investigate `pm2250` SPMI charger/VADC monitoring & charge-disable control for safe continuous wall-power use.
+4. Once Wi-Fi, power safety, and E-Ink are validated in RAM, plan the **internal eMMC (`mmcblk0`)** **Alpine `aarch64` / Nura (formerly postmarketOS)** rootfs layout (keeping `modem_a`, `onyxconfig`, `persist`, `dtbo_a/b`, and all `xbl_*`/`abl_*`/`tz_*`/`rpm_*` partitions untouched).

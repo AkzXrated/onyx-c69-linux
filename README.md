@@ -52,7 +52,8 @@ Because mainline Linux already has:
 | **Mainline Wi-Fi (`ath10k_snoc` + `qcom_q6v5_pas` + `rmtfs -r` + `tqftpserv` → `wlan0` UP)** | **Verified live** |
 | Internal-eMMC Alpine / Nura (formerly postmarketOS) `aarch64` rootfs | Planned (after Wi-Fi, power safety & display) |
 | Mainline `pm2250` charger / battery monitor (`qpnp-smblite` / `qpnp-qg-lite` not in-tree) | Needs driver/SPMI |
-| E-Ink driving (`mxo4300` + `TPS6518x` + `msm` DSI `301×769` + WBF) | Next (after RE check) |
+| **Mainline DRM/DSI (`CONFIG_DRM_MSM=y`, `301×769 @ 90 Hz` stub, `/dev/dri/card0`, `/dev/fb0`, HV OFF)** | **Verified live** |
+| E-Ink driving (`mxo4300` + `TPS6518x` + DC-balanced waveform refresh) | Next |
 
 ## What Is Tested vs. Still Open
 
@@ -62,6 +63,7 @@ Because mainline Linux already has:
 - `cpufreq_hw` (`0.3–2.016 GHz` with `CONFIG_QCOM_LMH=y`), eMMC `HS400` (`mmcblk0`), MicroSD controller probe (`mmc1`), buttons, `rtc0`, `watchdog0`, and thermal zones.
 - Low-voltage I2C probes: `focaltech@08`, `TPS6518x@68` (`revId=0x66`, `VCOM1=0xa4`), `MXO4300@40` (`0x43402b41`).
 - `ath10k_snoc` Wi-Fi bring-up (`remoteproc0` + `rmtfs -r` + `tqftpserv` → `wlan0` UP).
+- Mainline DRM/DSI (`CONFIG_DRM_MSM=y`, `DPU rev 0x60050000`, `panel-onyx-c69-stub` `301×769 @ 90 Hz`, `qcom,dsi-rgb-swap-grb`, `/dev/dri/card0` + `/dev/fb0`, zero SMMU faults, zero underruns, HV rails OFF).
 
 **Still open (how to help):**
 - **Wi-Fi completion:** `regulatory.db`, staging factory MAC from `onyxconfig/mac_address` at runtime, `wpa_supplicant`/DHCP association tests.

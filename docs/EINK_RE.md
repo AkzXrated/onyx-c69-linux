@@ -140,8 +140,39 @@ Confirmed via [scripts/eink_probe.c](../scripts/eink_probe.c) (`/dev/gpiochip1` 
   - Lattice `READ_DEVICE_ID` (`0xE0 0x00 0x00 0x00`) returned `41 2b 40 43` → **`0x43402b41`** (exact little-endian match to stock `dmesg`!)
 - **`focaltech @ 0x08` (I2C-1):** responds natively out of the box.
 
-## 9. Remaining RE Targets
-1. Confirm `ebc_set_timing_buf_16bits_v2` (`0x551750`) — **checked:** uses the exact same 6 control bits (`17..22`), leaving bits `16` and `23` unused. **Critical before HV:** verify **`rgb_swap_grb`** DSI byte/channel ordering relative to mainline `msm` scanout (`XRGB8888`) so `D[15:0]` and control bits `17..22` land on the right `MXO4300` pins.
-2. Confirm exact `onyx_epdc_powerup` / `TPS6518x` `ENABLE` register writes and shutoff sequence (DTBO uses `UPSEQ0 = 0xe1`, `DWNSEQ0 = 0x1e`, `VCOM = 164`).
-3. Verify `/onyxconfig/waveform/waveform.wbf` vs. the built-in kernel fallback (`320_R118_AFE001_ES133TT3P1_TC`, which names a 13.3" `ES133TT3` panel string). On this unit, `onyxconfig` confirmed **no** separate `waveform.wbf`; confirm across other `C69` revisions.
+## 9. Offline Verification Results (`TPS6518x` Power Sequence & `rgb_swap_grb`)
+
+### Recovered `TPS6518x` Power-Up / Power-Down Sequence (from `0x5e98c0`–`0x5ea318`)
+Register `0x01` (`ENABLE`) bit definitions confirmed directly from ARM64 disassembly:
+- `0x0f` (bits `3..0`): `VNEG_EN | VEE_EN | VPOS_EN | VDDH_EN`
+- `0x10` (bit `4`): `VCOM_EN`
+- `0x20` (bit `5`): `V3P3_EN`
+- `0x40` (bit `6`): `STANDBY`
+- `0x80` (bit `7`): `ACTIVE`
+
+1. **`tps6518x_display_enable` (`0x5e99f0`):**
+   - Programs `VCOM` (`0x5e9d38`, factory value `164` / `0xa4` = `-1.64 V`).
+   - Checks/writes timing registers `0x09..0x0c` (`UPSEQ0=0xe1`, `UPSEQ1=0x00`, `DWNSEQ0=0x1e`, `DWNSEQ1=0x00`).
+   - On `C69_M_STAR` (where `gpio_pmic_powerup` = TLMM **99** is wired): drives **GPIO 99 = `1`** *(I2C-only fallback writes `reg 0x01 = (val & 0x30) | 0x0f`, then `(val & 0x3f) | 0x80`)*.
+   - Polls **`pwrgood` (GPIO 47)** in `1 ms` steps up to `max_wait × 3` (`72 ms`). *(I2C fallback checks `reg 0x0f == 0xfa`.)*
+2. **`tps6518x_vcom_enable` / `disable` (`0x5ea224` / `0x5ea2a0`):**
+   - Drives **`vcom_ctrl` (GPIO 48)** = `1` / `0` *(I2C fallback sets `0x10` / clears with `& 0x2f`)*.
+3. **`tps6518x_display_disable` (`0x5e9c48`):**
+   - Drives **`gpio_pmic_powerup` (GPIO 99) = `0`** *(I2C fallback writes `reg 0x01 = (val & 0x2f) | 0x40` → `STANDBY`)* and waits `max_wait + delay_3v3_highv` ms.
+   - Userspace prototypes must install `SIGINT` / `SIGTERM` / `atexit` handlers to unconditionally pull **GPIO 48 = `0`**, **GPIO 99 = `0`**, and write `reg 0x01 = 0x40` (or `0x00`) before exiting.
+
+### CRITICAL Mainline Finding: `rgb_swap_grb` vs. `dsi_host.c`
+- DTBO `fragment@0` specifies `qcom,mdss-dsi-color-order = "rgb_swap_grb"`.
+- Mainline `drivers/gpu/drm/msm/registers/display/dsi.xml` defines **`SWAP_GRB = 4`** (alongside `SWAP_RGB = 0`).
+- **However, mainline `drivers/gpu/drm/msm/dsi/dsi_host.c:824-825` hardcodes:**
+  ```c
+  data = DSI_VID_CFG1_RGB_SWAP(SWAP_RGB);
+  dsi_write(msm_host, REG_DSI_VID_CFG1, 0);
+  ```
+- Mainline `msm` has **no** DT/panel property to enable `SWAP_GRB`. Before energizing HV rails, we must either patch `REG_DSI_VID_CFG1` to `DSI_VID_CFG1_RGB_SWAP(SWAP_GRB)` (preferred 1-line hardware match) **or** swap the R and G bytes in our timing-buffer packer so `D[15:0]` and control bits `17..22` land on the exact right `MXO4300` pins.
+
+## 10. Remaining RE Targets
+1. `ebc_set_timing_buf_16bits_v2` (`0x551750`) — **checked:** identical 6 control bits (`17..22`); bits `16` and `23` unused.
+2. Verify `/onyxconfig/waveform/waveform.wbf` vs. the built-in kernel fallback (`320_R118_AFE001_ES133TT3P1_TC`, which names a 13.3" `ES133TT3` panel string) across other `C69` revisions. (On this unit, `onyxconfig` has **no** separate `waveform.wbf`.)
+3. Bring up mainline `CONFIG_DRM_MSM` stub `301×769 @ 90 Hz` DSI video-mode panel with HV rails OFF (`ENABLE=0x00`, GPIO 99/48 LOW), configuring `SWAP_GRB` (`4`) — **Verified live (`v6`, `DPU 0x60050000`, `/dev/dri/card0`, `/dev/fb0` `301×769` 32bpp stride `1280`, zero SMMU faults/underruns, `msm` 7 IRQs / `dsi_isr` 1 IRQ)!**
 4. Prototype a minimal standalone C/Rust DRM dumb-buffer + `/dev/i2c-0` + `/dev/gpiochip1` test (with **unconditional `TPS6518x` HV shutoff** on exit / `SIGINT` / `SIGTERM`) to drive `ED060XH7` via mainline `msm` DSI.
