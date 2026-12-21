@@ -207,6 +207,8 @@ Bit-exact simulation of `ebc_set_timing_buf_16bits_v1` (`0x550ea0`–`0x551660`)
 | `v11` (`live 15`, `TPS 0x3f→0xbf`) | Added `VCOM_EN` (`0x10`) + `V3P3_EN` (`0x20`) in `TPS6518x reg 0x01` (matching stock `0x5e9aa4`) | 90 Hz storm | **`OK`** | `TPS after VCOM: 0x01=3f 0x03=a4 0x0f=fa`, still same vertical lines |
 | `v12` (`--zero 15 1`, kernel MXO) | Moved `MXO4300` power-on/reset (`98,28,37,39`) into `panel-onyx-c69-stub.c` `prepare()` before `DCS [3a 07]`; added `bias-pull-up` on `gpio47` | 1 at boot (`status=7`) | **`OK`** | `pwrgood OK at 16 ms (gpio=1, reg0x0f=0xfa)`; `DSI0_FIFO_STATUS=0x11551011`; still vertical lines |
 | **`v12` Check 4 (`fb0/blank=4` + `--zero 15 1`, clean splash)** | **`DSI0`/`DPU` completely OFF (`active=0`)** + HV ON | N/A (`DSI0` off) | N/A | **EXACT SAME vertical lines — Case B proven (HV on un-driven/unlocked panel)!** |
+| `v13` (HV OFF gate) | `NON_BURST_SYNCH_EVENT` + mainline spec `257 Mbps` timings (`CLKOUT=0x0918`) + kernel MXO | **90 Hz `status=7` storm** (`439 suppressed`) | **`OK`** | `FIFO_STATUS=0x11441010`; `DLN0_PHY_ERR=0x00088888`; HV not run |
+| **`v14` (`--zero 15 1` & `--live 15 1`)** | DT-gated **`qcom,dsi-no-bllp-power-stop`** (`VID_CFG0=0x0130`) + `SYNC_EVENT` + spec `257 Mbps` timings | **`err_count=2`** (storm killed!) | **`OK`** | `TIMEOUT_STATUS=0x0`; `FIFO_STATUS=0x11551011`; still vertical lines on both `--zero` and `--live` |
 | Reboot to Android | `reboot -f` | N/A | N/A | Screen cleared back to 100% normal in `~16 s` |
 
 ---

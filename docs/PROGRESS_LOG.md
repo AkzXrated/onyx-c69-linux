@@ -120,6 +120,8 @@
 - **Verified `mxo_power_ctrl` (`0x55d068..0x55d07c`) & `sleep_store` polarity offline:** `98=1, 28=1, 37=1, 39=1` (`0b1111`) is confirmed run mode. Confirmed stock TWRP 11 kernel has `# CONFIG_DEVMEM is not set` and `# CONFIG_DEBUG_FS is not set`.
 - **Built & tested `v12` (kernel-owned `MXO4300` + `gpio47` pull-up):** moved `MXO4300` power-on/reset before `DCS [3a 07]` & HS video in `panel-onyx-c69-stub.c`; fixed `pwrgood` GPIO readback (`gpio=1, reg0x0f=0xfa` at `11–16 ms`).
 - **🎉 BREAKTHROUGH — Check 4 (`v12`, Case B 100% proven):** starting from a clean Android splash, blanked `DSI0`/`DPU` completely (`echo 4 > /sys/class/graphics/fb0/blank`, verified `active=0`) and ran `--zero 15 1` with HV ON → **exact same vertical lines**! Proves the lines are simply `TPS6518x` HV energizing an **un-driven / unlocked `ED060XH7` panel**, not our swizzle/fb0/timing-buffer layout.
+- **`v13` (HV OFF gate):** `NON_BURST_SYNCH_EVENT` + spec `257 Mbps` `14nm` timings (`CLKOUT=0x0918`) still stormed `dsi_err_worker: status=7` at 90 Hz (`439 suppressed`), `FIFO_STATUS=0x11441010`. Verified `disp_cc_mdss_byte0_intf_clk = 32,119,500 Hz`, `DLN0_PHY_ERR = 0x00088888`.
+- **`v14` (`qcom,dsi-no-bllp-power-stop`, `VID_CFG0=0x0130`):** **killed the 90 Hz `status=7` storm completely** (`err_count=2`, `TIMEOUT_STATUS=0x0`). Tested `--zero 15 1` and `--live 15 1` (`pwrgood OK at 11–16 ms`, `gpio=1, reg0x0f=0xfa`) — still vertical lines; `FIFO_STATUS=0x11551011` still persists after W1C.
 - Full technical handoff updated in [docs/DISPLAY_STATUS.md](DISPLAY_STATUS.md).
 
 ## Next Session Resume Checklist
