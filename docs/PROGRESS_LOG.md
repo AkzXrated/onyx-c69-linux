@@ -129,6 +129,7 @@
   - Verified `0-ms` W1C on `DSI0_FIFO_STATUS`: `0x11551011 → 0x11551010` (`bit 0` clears immediately; bits `18, 22` remain set).
   - Verified `SDSP (0x080000)` offline simulation from `ebc_set_timing_buf_16bits_v1` disassembly: `LOW` on rows `7..764`, `x ∈ [37, 292]` (count `256`).
   - Tested `--zero 15 1`, `fb0` modes `0..5` (with `FBIOPAN_DISPLAY`), and direct `/dev/dri/card0` `ABGR8888` (`SETCRTC` + `DIRTYFB`) — all kept the screen 100% clean with no flash/pixel motion yet.
+  - **Brute-force swizzle-agnostic test (`0x00FFFFFF`/`0x00000000` checkerboard, direct DRM `ABGR8888`, `V3P3_EN` + HV ON, `msync` + `DIRTYFB`, `err_count=2`):** screen stayed **100% motionless**, proving `MXO4300` is not yet decoding/outputting our `DSI0` stream (top remaining suspects: `DSI0_FIFO_STATUS=0x11551010`, `byte0_intf_clk` = `32.12 MHz` vs `/2`, `EOT_PACKET_CTRL` / `hdisplay=301`).
 - Full technical handoff updated in [docs/DISPLAY_STATUS.md](DISPLAY_STATUS.md).
 
 ## Next Session Resume Checklist
