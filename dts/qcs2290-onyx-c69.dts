@@ -400,6 +400,7 @@
 	panel@0 {
 		compatible = "onyx,c69-ed060xh7-stub";
 		reg = <0>;
+		reset-gpios = <&tlmm 82 GPIO_ACTIVE_HIGH>;
 
 		port {
 			panel_in: endpoint {

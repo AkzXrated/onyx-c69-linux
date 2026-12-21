@@ -91,6 +91,20 @@
   - Verified vertical timing math from stock `dmesg`: `pos=602` (`V_SYNC=2`), `num=229663` (`V_UP(5)+V_ACTIVE(758)=763`), `V_DOWN=4` → `769` lines.
   - Rebooted cleanly back to stock Android 11 (`t=21s`) — screen cleared back to 100% normal (zero panel harm).
 
+## 2026-12-21 — Session 4 (`eink-solid-fill` branch): Exact Timing Formula, Clocks & `v7`/`v8` DSI Tests
+
+- **Recovered exact horizontal formula** from `ebc_set_timing_buf_16bits_v1` (`0x550ed8`–`0x550ee0`):
+  - `GDCLK_LOW = left(11) - (hsync(17) >> 1) + (hsync(17) << 1) = 37`, `GDCLK_HIGH = 301 - 37 = 264` (exact match to stock `dmesg`).
+- **Verified all mainline DSI/DPU/PLL clocks live (`clk_summary`):**
+  - `dsi0pll = 21.413 MHz`, `dsi0pllbyte = 32.1195 MHz`, `disp_cc_mdss_mdp_clk = 192 MHz`, `crtc-0 enable=1 active=1`, `plane-0 XR24 301×769` (`pitch=1280`).
+- **Tested all 4 byte-lane swizzle modes (`0, 1, 2, 3`)** in [scripts/eink_test.c](../scripts/eink_test.c) with `TPS6518x` `pwrgood = 0xfa` (`10–13 ms`) and clean shutoff (`RC=0`):
+  - Visual inspection confirmed row-wise streaks cutting across the Star Education splash logo (panel rows genuinely responding, not yet clearing to solid fills).
+- **Tested `v7` (`NON_BURST_SYNCH_EVENT` + `GPIO 82` reset) and `v8` (`SYNC_PULSE` + `GPIO 82` reset):**
+  - `v7` caused `dsi_err_worker: status=5` (`TIMEOUT | FIFO`) every `11.11 ms` (`89.97 Hz`).
+  - `v8` dropped `dsi_err_count` back to **`1`** (boot handoff only).
+  - Both returned **`-22` (`-EINVAL`)** for `DCS [3a 07]` in `prepare()` — next step is fixing `DCS [3a 07]` delivery and verifying `mxo4300` `prog_en` (GPIO 28) / `standby` (GPIO 37) run-mode polarities.
+- Rebooted cleanly back to stock Android 11 (screen clears back to normal).
+
 ## Next Session Resume Checklist
 1. **E-Ink display (clean solid white/black/stripes):** Refine horizontal blanking/pulse offsets (`H_LEFT`/`H_SYNC`/`H_RIGHT`) and test exact `SWAP_RGB` vs `SWAP_GRB` + byte-lane mapping in `scripts/eink_test.c` on `v6b` to get razor-sharp solid fills before touching WBF waveforms.
 2. **Hardware Recovery & Fastboot key shortcuts:** Re-verify `abl_a` `GetBootIntoModeRecovery` timing (Power hold + 5× tap) alongside the already-verified Fastboot combo (Center hold ≥ 10 s after power-on) so both recovery paths are reliably documented.

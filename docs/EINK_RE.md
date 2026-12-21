@@ -179,5 +179,11 @@ Register `0x01` (`ENABLE`) bit definitions confirmed directly from ARM64 disasse
    - Required `regulator-always-on;` on `pm4125_l16`, `l17`, `l18`, and `onyx-vsys` (without a kernel consumer, Linux's regulator core disabled them after init, causing I2C timeouts on `0x68`).
    - Verified HV power-up: `GPIO 99 = 1` + `reg 0x01: 0x0f → 0x8f` → **`pwrgood OK at 13–17 ms` (`reg 0x0f = 0xfa`, `pg_gpio = 1`)**, clean shutoff (`RC=0`).
    - Verified vertical timing math from stock `dmesg`: `pos = 602 = 2 × 301` (`V_SYNC = 2`), `num = 229,663 = 301 × 763` (`V_UP(5) + V_ACTIVE(758)`), remaining `4 × 301` (`V_DOWN = 4`), total `769` lines.
-   - **First live panel response:** raw `v` + `qcom,dsi-rgb-swap-grb` visibly changed the panel (vertical lines across splash screen); `R↔G` swizzled produced **no** change. Reboot to stock Android 11 restored the screen 100% cleanly (zero panel harm).
-   - **Next:** refine horizontal blanking/pulse offsets (`H_LEFT`/`H_SYNC`/`H_RIGHT`) and test exact `SWAP_RGB` vs `SWAP_GRB` + byte-lane order to achieve crisp solid white/black/stripes.
+   - **First live panel response:** raw `v` + `qcom,dsi-rgb-swap-grb` visibly changed the panel (vertical lines across splash screen; photo confirmed row-wise streaks cutting across the Star logo). All 4 byte-lane swizzles (`0=raw`, `1=R↔B`, `2=BGR→GRB`, `3=R↔G`) tested cleanly with `pwrgood = 0xfa` (`10–13 ms`) and clean shutoff (`RC=0`). Reboot to stock Android 11 restored the screen 100% cleanly (zero panel harm).
+   - **Verified live DSI/DPU clocks (`v6b`/`v7`/`v8`):** `dsi0pll = 21,413,000 Hz`, `dsi0pllbyte = 32,119,500 Hz`, `disp_cc_mdss_mdp_clk = 192,000,000 Hz`, `crtc-0 active=1`, `plane-0 XR24 301×769` (`pitch=1280`).
+   - **Verified horizontal formula from `ebc_set_timing_buf_16bits_v1` (`0x550ed8`–`0x550ee0`):** `GDCLK_LOW = left(11) - (hsync(17) >> 1) + (hsync(17) << 1) = 37`, `GDCLK_HIGH = 301 - 37 = 264` (exact match to stock `dmesg`).
+   - **Traffic mode & DCS findings (`v7`/`v8`):**
+     - `v7` (`NON_BURST_SYNCH_EVENT` + `GPIO 82` reset) triggered **`dsi_err_worker: status=5` (`DSI_ERR_STATE_TIMEOUT | DSI_ERR_STATE_FIFO`) every `11.11 ms` (`89.97 Hz`)**.
+     - `v8` (`SYNC_PULSE` + `GPIO 82` reset) dropped `dsi_err_count` back to **`1`** (one-time boot handoff).
+     - `DCS [3a 07]` returned **`-22` (`-EINVAL`)** inside `prepare()` in both `v7` and `v8`.
+   - **Next:** fix `DCS [3a 07]` delivery (check why `dsi_host` returns `-EINVAL` in `prepare()`, e.g. `enable()` / `MIPI_DSI_MSG_USE_LPM`), double-check `mxo4300` `prog_en` (GPIO 28) & `standby` (GPIO 37) run-mode polarities, and verify solid white/black fills.

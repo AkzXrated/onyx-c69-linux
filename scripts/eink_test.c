@@ -27,11 +27,11 @@
 /* Recovered ED060XH7 timing geometry (from DTBO + live TWRP dmesg) */
 #define LINE_TIME       301
 #define FRAME_LINES     769
-#define GDCLK_LOW       37
+#define GDCLK_LOW       37    /* left(11) - hsync/2(8) + hsync*2(34) = 37 */
 #define H_LEFT          11
 #define H_SYNC          17
 #define H_RIGHT         21
-#define H_ACTIVE_PIX    256   /* 1024 px / 4 px per 8-bit group? (16-bit bus: 2 px/bit-pair -> 256 words) */
+#define H_ACTIVE_PIX    252   /* 301 - 11 - 17 - 21 = 252 (exact match to LINE_TIME=301) */
 #define V_UP            5
 #define V_SYNC          2
 #define V_ACTIVE        758
@@ -154,16 +154,38 @@ static void on_signal(int sig) {
  * data_pattern: 16-bit value driven on D[15:0] during active source pixels
  *               (0x0000 = nop, 0x5555 = polarity A, 0xAAAA = polarity B).
  */
-static void fill_timing_frame(uint32_t *fb, uint32_t stride_u32, uint16_t data_pattern, int stripes) {
+static uint32_t swizzle_pixel(uint32_t v, int mode) {
+    uint32_t b0 = (v >> 0)  & 0xFFU;
+    uint32_t b1 = (v >> 8)  & 0xFFU;
+    uint32_t b2 = (v >> 16) & 0xFFU;
+    switch (mode) {
+    case 1:  /* swap R<->B (XRGB8888 <-> ABGR8888) */
+        return (b2 << 0) | (b1 << 8) | (b0 << 16);
+    case 2:  /* rotate B,G,R -> G,R,B */
+        return (b1 << 0) | (b2 << 8) | (b0 << 16);
+    case 3:  /* swap R<->G */
+        return (b0 << 0) | (b2 << 8) | (b1 << 16);
+    default: /* raw v */
+        return v;
+    }
+}
+
+static void fill_timing_frame(uint32_t *fb, uint32_t stride_u32, uint16_t data_pattern, int stripes, int mode) {
     /*
      * Exact ED060XH7 16-bit timing waveform matching ebc_set_timing_buf_16bits_v1:
-     *   - GDCLK (0x020000): LOW for [0, GDCLK_LOW), HIGH for [GDCLK_LOW, LINE_TIME)
-     *   - GDSP  (0x040000): ACTIVE-LOW SPV pulse on line V_SYNC (HIGH everywhere else)
-     *   - GDOE  (0x200000): HIGH during [V_SYNC, V_SYNC + V_UP + V_ACTIVE)
-     *   - SDOE  (0x100000): HIGH during [V_SYNC, V_SYNC + V_UP + V_ACTIVE)
-     *   - SDLE  (0x400000): HIGH for H_SYNC clocks in horizontal blanking of active lines
-     *   - SDSP  (0x080000): ACTIVE-LOW SPH during active source pixels (HIGH in blanking)
+     *   - GDCLK (0x020000): LOW for [0, 37), HIGH for [37, 301)
+     *   - GDSP  (0x040000): HIGH except 1-line active-LOW pulse starting at y=0, x=169
+     *   - GDOE  (0x200000): HIGH for y in [2, 764] (up + active = 763 lines)
+     *   - SDOE  (0x100000): HIGH for y in [2, 764]
+     *   - SDLE  (0x400000): HIGH for x in [9, 19] on active rows (y in [7, 764])
+     *   - SDSP  (0x080000): HIGH during blanking; LOW during active source shift x in [28, 280)
      */
+    const uint32_t hsync_half = H_SYNC / 2;              /* 8 */
+    const uint32_t sdle_start = H_SYNC - hsync_half;     /* 9 */
+    const uint32_t sdle_end   = sdle_start + H_LEFT;     /* 20 */
+    const uint32_t data_start = H_SYNC + H_LEFT;         /* 28 */
+    const uint32_t data_end   = data_start + H_ACTIVE_PIX; /* 280 */
+
     for (uint32_t y = 0; y < FRAME_LINES; y++) {
         uint32_t *row = fb + y * stride_u32;
         int in_oe = (y >= V_SYNC && y < (V_SYNC + V_UP + V_ACTIVE));
@@ -178,30 +200,25 @@ static void fill_timing_frame(uint32_t *fb, uint32_t stride_u32, uint16_t data_p
             if (x >= GDCLK_LOW)
                 v |= BIT_GDCLK;
 
-            /* GDSP (SPV): active-LOW on V_SYNC-1 line, HIGH elsewhere */
-            if (y != (V_SYNC - 1))
+            /* GDSP (SPV): active-LOW starting at x=169 on line 0 through line 1, x=168 */
+            uint32_t lin = y * LINE_TIME + x;
+            if (!(lin >= 169 && lin < (169 + LINE_TIME)))
                 v |= BIT_GDSP;
 
             if (in_oe)
                 v |= BIT_GDOE | BIT_SDOE;
 
-            /* SDLE: latch pulse during blanking (right after H_RIGHT / before source data) */
-            if (in_vactive && x >= (H_RIGHT / 2) && x < (H_RIGHT / 2 + H_SYNC))
+            if (in_vactive && x >= sdle_start && x < sdle_end)
                 v |= BIT_SDLE;
 
-            /* Active source pixels: 256 words starting at H_LEFT + H_SYNC */
-            int in_hactive = (in_vactive && x >= (H_LEFT + H_SYNC) && x < (H_LEFT + H_SYNC + H_ACTIVE_PIX));
-            if (in_hactive) {
+            if (in_vactive && x >= data_start && x < data_end) {
                 v |= (uint32_t)(row_pat & BIT_DATA_MASK);
-                /* SDSP (SPH) is LOW during active source shift */
+                /* SDSP (SPH) LOW during active shift */
             } else {
                 v |= BIT_SDSP;
             }
 
-            /* Raw v (with DT qcom,dsi-rgb-swap-grb) visibly drove the ED060XH7 panel
-             * during initial bring-up (vertical lines; R<->G swizzle produced no change).
-             * Exact horizontal blanking/pulse offsets still need refinement for solid fills. */
-            row[x] = v;
+            row[x] = swizzle_pixel(v, mode);
         }
     }
 }
@@ -209,17 +226,20 @@ static void fill_timing_frame(uint32_t *fb, uint32_t stride_u32, uint16_t data_p
 int main(int argc, char **argv) {
     int live = (argc > 1 && strcmp(argv[1], "--live") == 0);
     int frames = 6; /* per polarity phase -> total 2 * frames (strictly DC-balanced) */
+    int mode = 0;   /* 0=raw, 1=R<->B, 2=B,G,R->G,R,B, 3=R<->G */
     if (argc > 2)
         frames = atoi(argv[2]);
-    if (frames < 1 || frames > 20)
+    if (argc > 3)
+        mode = atoi(argv[3]);
+    if (frames < 1 || frames > 25)
         frames = 6;
 
     atexit(emergency_shutdown);
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
 
-    printf("Mode: %s | DC-balanced frames/phase: %d\n",
-           live ? "LIVE (HV ENABLED!)" : "DRY-RUN (HV strictly OFF)", frames);
+    printf("Mode: %s | DC-balanced frames/phase: %d | swizzle=%d\n",
+           live ? "LIVE (HV ENABLED!)" : "DRY-RUN (HV strictly OFF)", frames, mode);
 
     int fb_fd = open("/dev/fb0", O_RDWR);
     if (fb_fd < 0) { perror("/dev/fb0"); return 1; }
@@ -289,13 +309,13 @@ int main(int argc, char **argv) {
            id[3], id[2], id[1], id[0]);
 
     /* Pre-fill neutral NOP timing frame */
-    fill_timing_frame(fb, stride_u32, 0x0000, 0);
+    fill_timing_frame(fb, stride_u32, 0x0000, 0, mode);
 
     if (!live) {
         printf("Dry-run: writing test pattern to /dev/fb0 with HV OFF...\n");
-        fill_timing_frame(fb, stride_u32, 0x5555, 1);
+        fill_timing_frame(fb, stride_u32, 0x5555, 1, mode);
         usleep(50000);
-        fill_timing_frame(fb, stride_u32, 0x0000, 0);
+        fill_timing_frame(fb, stride_u32, 0x0000, 0, mode);
         printf("Dry-run OK! HV rails were never enabled.\n");
         close(pg_fd);
         munmap(fb, finfo.smem_len);
@@ -344,22 +364,22 @@ int main(int argc, char **argv) {
 
     /* Strictly DC-balanced refresh with 300ms neutral pause so each color is clearly visible */
     const useconds_t frame_us = 11200; /* ~90 Hz */
-    printf("Driving Phase A (0x5555 solid, %d frames)...\n", frames);
-    fill_timing_frame(fb, stride_u32, 0x5555, 0);
+    printf("Driving Phase A (0x5555 solid, %d frames, swizzle=%d)...\n", frames, mode);
+    fill_timing_frame(fb, stride_u32, 0x5555, 0, mode);
     for (int i = 0; i < frames; i++)
         usleep(frame_us);
 
     printf("Neutral pause (300 ms)...\n");
-    fill_timing_frame(fb, stride_u32, 0x0000, 0);
+    fill_timing_frame(fb, stride_u32, 0x0000, 0, mode);
     usleep(300000);
 
-    printf("Driving Phase B (0xAAAA inverse solid, %d frames)...\n", frames);
-    fill_timing_frame(fb, stride_u32, 0xAAAA, 0);
+    printf("Driving Phase B (0xAAAA inverse solid, %d frames, swizzle=%d)...\n", frames, mode);
+    fill_timing_frame(fb, stride_u32, 0xAAAA, 0, mode);
     for (int i = 0; i < frames; i++)
         usleep(frame_us);
 
     /* Neutral NOP frames before shutoff */
-    fill_timing_frame(fb, stride_u32, 0x0000, 0);
+    fill_timing_frame(fb, stride_u32, 0x0000, 0, mode);
     usleep(frame_us * 2);
 
     printf("Shutting down HV rails & MXO4300...\n");
