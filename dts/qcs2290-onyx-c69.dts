@@ -84,6 +84,7 @@
 		regulator-max-microvolt = <1800000>;
 		gpio = <&tlmm 54 GPIO_ACTIVE_HIGH>;
 		enable-active-high;
+		regulator-always-on;
 		regulator-boot-on;
 		pinctrl-0 = <&onyx_vsys_default>;
 		pinctrl-names = "default";
@@ -247,18 +248,21 @@
 		pm4125_l16: l16 {
 			regulator-min-microvolt = <1800000>;
 			regulator-max-microvolt = <1800000>;
+			regulator-always-on;
 			regulator-boot-on;
 		};
 
 		pm4125_l17: l17 {
 			regulator-min-microvolt = <3000000>;
 			regulator-max-microvolt = <3000000>;
+			regulator-always-on;
 			regulator-boot-on;
 		};
 
 		pm4125_l18: l18 {
 			regulator-min-microvolt = <1800000>;
 			regulator-max-microvolt = <1800000>;
+			regulator-always-on;
 			regulator-boot-on;
 		};
 

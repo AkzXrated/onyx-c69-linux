@@ -84,9 +84,16 @@
     - `dpu hardware revision:0x60050000`, `Initialized msm 1.13.0 on minor 0`
     - `/dev/dri/card0`, `/dev/dri/renderD128`, `/dev/fb0` (`msmdrmfb`, `301×769`, `32 bpp`, stride `1280`), `card0-DSI-1` `connected`/`enabled`/`301x769`.
     - **Zero SMMU faults, zero underruns, no IRQ storm** (`msm` 7 IRQs, `dsi_isr` 1 IRQ; single boot-time `dsi_err_worker: status=5` at `t=0.62s`).
+- **First live mainline E-Ink HV + panel response (`out/c69-mainline-shim-v6b.img`, [scripts/eink_test.c](../scripts/eink_test.c)):**
+  - Dry-run caught Linux disabling unused `pm4125_l16`, `l17`, `l18`, and `onyx-vsys` after init; added `regulator-always-on;` to those 4 rails in [dts/qcs2290-onyx-c69.dts](../dts/qcs2290-onyx-c69.dts) → DTB-only rebuild `v6b` passed dry-run (`RC=0`, `TPS6518x revId=0x66 vcom1=0xa4`, `MXO4300=0x43402b41`).
+  - **Live HV power-up verified:** `GPIO 99 = 1` + `reg 0x01: 0x0f → 0x8f` hit **`pwrgood OK at 13–17 ms` (`reg 0x0f = 0xfa`, `pg_gpio = 1`)**, and shut down cleanly (`RC=0`).
+  - **First visible mainline E-Ink panel response:** raw timing buffer `v` + `qcom,dsi-rgb-swap-grb` drove vertical lines across the splash screen (`R↔G` swizzled produced no change).
+  - Verified vertical timing math from stock `dmesg`: `pos=602` (`V_SYNC=2`), `num=229663` (`V_UP(5)+V_ACTIVE(758)=763`), `V_DOWN=4` → `769` lines.
+  - Rebooted cleanly back to stock Android 11 (`t=21s`) — screen cleared back to 100% normal (zero panel harm).
 
 ## Next Session Resume Checklist
-1. Prototype safe userspace `/dev/fb0` (`301×769`) + `MXO4300` wake + `TPS6518x` power-up/down DC-balanced **black → white → stripes** test (unconditional HV shutoff on exit/`SIGINT`/`SIGTERM`).
-2. Bake static `rmtfs`, `tqftpserv`, `qrtr-lookup`, `regulatory.db*`, and Alpine `iw` + `wpa_supplicant` + `dropbear` into the bring-up `initramfs` (RAM-only `fastboot boot`) and verify `wlan0` Wi-Fi association + DHCP + runtime MAC from `onyxconfig/mac_address`.
-3. Investigate `pm2250` SPMI charger/VADC monitoring & charge-disable control for safe continuous wall-power use.
-4. Once Wi-Fi, power safety, and E-Ink are validated in RAM, plan the **internal eMMC (`mmcblk0`)** **Alpine `aarch64` / Nura (formerly postmarketOS)** rootfs layout (keeping `modem_a`, `onyxconfig`, `persist`, `dtbo_a/b`, and all `xbl_*`/`abl_*`/`tz_*`/`rpm_*` partitions untouched).
+1. **E-Ink display (clean solid white/black/stripes):** Refine horizontal blanking/pulse offsets (`H_LEFT`/`H_SYNC`/`H_RIGHT`) and test exact `SWAP_RGB` vs `SWAP_GRB` + byte-lane mapping in `scripts/eink_test.c` on `v6b` to get razor-sharp solid fills before touching WBF waveforms.
+2. **Hardware Recovery & Fastboot key shortcuts:** Re-verify `abl_a` `GetBootIntoModeRecovery` timing (Power hold + 5× tap) alongside the already-verified Fastboot combo (Center hold ≥ 10 s after power-on) so both recovery paths are reliably documented.
+3. **Wi-Fi association (Issue #1):** Bake static `rmtfs`, `tqftpserv`, `qrtr-lookup`, `regulatory.db*`, and Alpine `iw` + `wpa_supplicant` + `dropbear` into the bring-up `initramfs` (RAM-only `fastboot boot`) and verify `wlan0` association + DHCP + runtime MAC from `onyxconfig/mac_address`.
+4. **Power & charging safety (Issue #4):** Investigate `pm2250` SPMI charger/VADC monitoring & charge-disable control for safe continuous wall-power use.
+5. **Internal eMMC rootfs:** Only after items 1–4 pass in RAM, plan the **internal eMMC (`mmcblk0`)** **Alpine `aarch64` / Nura (formerly postmarketOS)** rootfs layout (keeping `modem_a`, `onyxconfig`, `persist`, `dtbo_a/b`, and all `xbl_*`/`abl_*`/`tz_*`/`rpm_*` partitions untouched).
