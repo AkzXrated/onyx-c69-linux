@@ -181,6 +181,7 @@ GDCLK_HIGH = LINE_TIME(301) - GDCLK_LOW(37) = 264
 | `v6b` (`live 15`, `mode 3` `R↔G`) | Swapped `R↔G` with exact formula | 1 at boot | Not sent | No change |
 | `v7` (`live 15`, `mode 0`) | `NON_BURST_SYNCH_EVENT` + `GPIO 82` reset `<1 10, 0 10, 1 10>` + `dcs_write_buffer({0x3a, 0x07})` | **Firing every `11.11 ms` (`89.97 Hz`)!** | Failed `-22` (`-EINVAL`) | Same vertical lines / no change |
 | `v8` (`live 15`, `mode 0`) | `SYNC_PULSE` + `GPIO 82` reset + `mipi_dsi_dcs_set_pixel_format(0x07)` | **1 total** (boot only!) | Failed `-22` (`-EINVAL`) | Same vertical lines |
+| `v9` (`live 15`, `mode 0/1/3`) | Added **`ctx->panel.prepare_prev_first = true;`** + read-only `MXO4300` status (`0x3C`) | **1 total** (boot only!) | **`Sent LP DCS [3a 07] OK`!** | `MXO4300 status(0x3C) = 0x00080100` (`DONE=1 EN=0 BUSY=0 FAIL=0`). Still same vertical lines (`mode 2` not yet re-run on `v9`). |
 | Reboot to Android | `reboot -f` | N/A | N/A | Screen cleared back to 100% normal in `21 s` |
 
 ---
@@ -200,10 +201,10 @@ GDCLK_HIGH = LINE_TIME(301) - GDCLK_LOW(37) = 264
 
 ## 9. Top Open Questions for External AI / Reviewer
 
-1. **Why is `DCS [3a 07]` failing with `-EINVAL` (`-22`) inside `onyx_c69_stub_prepare()` on `msm_dsi`?**
-   - Is `dsi_host` not yet in LP/command-capable state during `prepare()` on `qcm2290` with `MIPI_DSI_MODE_VIDEO`, or does `0x3a 0x07` need `enable()` / `DSI_HS_MODE` / `MIPI_DSI_MODE_NO_EOT_PACKET` / raw `generic_short_write`?
-2. **Is `MXO4300` `program_enable` (GPIO `28`) active-HIGH = programming mode instead of run mode?**
-   - In `scripts/eink_test.c`, we held `{core_en=98, prog_en=28, standby=37, reset=39}` = `0b0111 -> 0b1111` (all HIGH), and `READ_DEVICE_ID` (`0xE0 0 0 0`) returned `0x43402b41`. Does `MXO4300` require `prog_en=0` (or an I2C exit-programming/run command) to forward DSI video frames to the parallel EPD bus?
+1. **Why did `DCS [3a 07]` fail with `-EINVAL` (`-22`)? — SOLVED in `v9`!**
+   - `dsi_host_transfer()` returns `-EINVAL` if `!msm_host->power_on`. Setting **`ctx->panel.prepare_prev_first = true;`** fixed it immediately (`Sent LP DCS [3a 07] OK`).
+2. **Is `MXO4300` loaded & healthy (not stuck in programming/busy)? — VERIFIED in `v9`!**
+   - Lattice `READ_STATUS` (`0x3C 0x00 0x00 0x00`) returned **`0x00080100` (`DONE=1, EN=0, BUSY=0, FAIL=0`)**.
 3. **Why does `fb0` (`msmdrmfb`, `XR24`) + `qcom,dsi-rgb-swap-grb` give streaks instead of solid fills across all 4 swizzles?**
    - Remember `msm_dsi` writes `DSI_VID_CFG1_RGB_SWAP(SWAP_GRB)` — what about **MSB/LSB bit order**, **active-HIGH vs active-LOW `GDOE`/`SDOE`/`SDLE`/`GDCLK`**, **24-bit wire packing** (`RGB888` vs `BGR888` inside `msm_dpu` `XR24`), or **`SWAP_RGB (0)`** vs **`SWAP_GBR (5)`** / **`SWAP_BRG (3)`** / **`SWAP_RBG (1)`**?
 4. **Why did `NON_BURST_SYNCH_EVENT` (`v7`, matching DTBO!) cause `DSI_ERR_STATE_TIMEOUT | DSI_ERR_STATE_FIFO` (`status=5`) every `11.11 ms` while `SYNC_PULSE` (`v6b`/`v8`) did not?**

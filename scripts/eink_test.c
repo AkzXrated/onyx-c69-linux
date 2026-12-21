@@ -308,6 +308,19 @@ int main(int argc, char **argv) {
     printf("MXO4300: chip_id=0x%02x%02x%02x%02x (expect 0x43402b41)\n",
            id[3], id[2], id[1], id[0]);
 
+    /* Read Lattice MachXO3 Status Register (0x3C 0x00 0x00 0x00 -> 4 bytes, read-only!) */
+    const uint8_t cmd_st[4] = {0x3C, 0x00, 0x00, 0x00};
+    uint8_t st[4] = {0};
+    if (i2c_cmd_read(g_i2c_fd, 0x40, cmd_st, 4, st, 4) >= 0) {
+        uint32_t sr = ((uint32_t)st[0] << 24) | ((uint32_t)st[1] << 16) |
+                      ((uint32_t)st[2] << 8)  | (uint32_t)st[3];
+        printf("MXO4300 status(0x3C): raw=%02x %02x %02x %02x -> 0x%08x (DONE=%u EN=%u BUSY=%u FAIL=%u)\n",
+               st[0], st[1], st[2], st[3], sr,
+               (sr >> 8) & 1, (sr >> 10) & 1, (sr >> 12) & 1, (sr >> 13) & 1);
+    } else {
+        perror("MXO4300 READ_STATUS(0x3C)");
+    }
+
     /* Pre-fill neutral NOP timing frame */
     fill_timing_frame(fb, stride_u32, 0x0000, 0, mode);
 
