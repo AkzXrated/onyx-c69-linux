@@ -121,7 +121,14 @@
 - **Built & tested `v12` (kernel-owned `MXO4300` + `gpio47` pull-up):** moved `MXO4300` power-on/reset before `DCS [3a 07]` & HS video in `panel-onyx-c69-stub.c`; fixed `pwrgood` GPIO readback (`gpio=1, reg0x0f=0xfa` at `11–16 ms`).
 - **🎉 BREAKTHROUGH — Check 4 (`v12`, Case B 100% proven):** starting from a clean Android splash, blanked `DSI0`/`DPU` completely (`echo 4 > /sys/class/graphics/fb0/blank`, verified `active=0`) and ran `--zero 15 1` with HV ON → **exact same vertical lines**! Proves the lines are simply `TPS6518x` HV energizing an **un-driven / unlocked `ED060XH7` panel**, not our swizzle/fb0/timing-buffer layout.
 - **`v13` (HV OFF gate):** `NON_BURST_SYNCH_EVENT` + spec `257 Mbps` `14nm` timings (`CLKOUT=0x0918`) still stormed `dsi_err_worker: status=7` at 90 Hz (`439 suppressed`), `FIFO_STATUS=0x11441010`. Verified `disp_cc_mdss_byte0_intf_clk = 32,119,500 Hz`, `DLN0_PHY_ERR = 0x00088888`.
-- **`v14` (`qcom,dsi-no-bllp-power-stop`, `VID_CFG0=0x0130`):** **killed the 90 Hz `status=7` storm completely** (`err_count=2`, `TIMEOUT_STATUS=0x0`). Tested `--zero 15 1` and `--live 15 1` (`pwrgood OK at 11–16 ms`, `gpio=1, reg0x0f=0xfa`) — still vertical lines; `FIFO_STATUS=0x11551011` still persists after W1C.
+- **`v14` (`qcom,dsi-no-bllp-power-stop`, `VID_CFG0=0x0130`):** **killed the 90 Hz `status=7` storm completely** (`err_count=2`, `TIMEOUT_STATUS=0x0`).
+- **🎉 BREAKTHROUGH — `V3P3_EN (0x20)` eliminates ALL vertical lines on `v14`!**
+  - Enabling `V3P3_EN` (`reg 0x01 = 0x20`, 3.3 V glass logic supply) 5 ms before HV (`GPIO 99=1 → 0x3f → 0xbf`) completely eliminated the vertical-line HV artifacts!
+  - Full `TPS6518x` readback after `GPIO 48=1`: `00=00 01=3f 02=03 03=a4 04=00 05=7f 06=fe 07=00 08=00 09=e1 0a=00 0b=1e 0c=00 0d=20 0e=78 0f=fa 10=66` (zero faults!).
+  - Verified ALL physical GPIOs on `v14`: `28, 37, 39, 54, 82, 98` = `out high`, `47` = `in high pull up`, `81` (`TE`) = `in high` (0 edges in 50 ms). Verified `pm4125_l11` unused in `live_fdt.dts`, `l5/l15/l16/l17/l18/onyx-vsys` all `use=1` while unblanked.
+  - Verified `0-ms` W1C on `DSI0_FIFO_STATUS`: `0x11551011 → 0x11551010` (`bit 0` clears immediately; bits `18, 22` remain set).
+  - Verified `SDSP (0x080000)` offline simulation from `ebc_set_timing_buf_16bits_v1` disassembly: `LOW` on rows `7..764`, `x ∈ [37, 292]` (count `256`).
+  - Tested `--zero 15 1`, `fb0` modes `0..5` (with `FBIOPAN_DISPLAY`), and direct `/dev/dri/card0` `ABGR8888` (`SETCRTC` + `DIRTYFB`) — all kept the screen 100% clean with no flash/pixel motion yet.
 - Full technical handoff updated in [docs/DISPLAY_STATUS.md](DISPLAY_STATUS.md).
 
 ## Next Session Resume Checklist
