@@ -105,8 +105,25 @@
   - Both returned **`-22` (`-EINVAL`)** for `DCS [3a 07]` in `prepare()` — next step is fixing `DCS [3a 07]` delivery and verifying `mxo4300` `prog_en` (GPIO 28) / `standby` (GPIO 37) run-mode polarities.
 - Rebooted cleanly back to stock Android 11 (screen clears back to normal).
 
+## 2026-12-21 — Session 5 (`eink-solid-fill` branch): `--zero` Control, Live Register Audit, `v10`/`v11` & Direct DRM
+
+- **Bit-exact `ebc_set_timing_buf_16bits_v1` waveform** updated in [scripts/eink_test.c](../scripts/eink_test.c) (`H_RIGHT=17`, `H_ACTIVE_PIX=256`, `GDCLK` LOW on `V_DOWN`, `GDSP` LOW `[771, 1372]`, `SDSP`+`DATA` `[37, 292]`, `mode 0..5`, `--zero` control test). Tested `mode 1, 0, 3` on `v9` (`DCS [3a 07] OK`, `dsi_err_count=1`) — still vertical lines.
+- **Decisive `--zero` control test (`v9`, from clean stock splash):** even with `fb0` filled with **all zeros** (`GDOE=0, SDOE=0, GDCLK=0`), turning on `TPS6518x` HV produced the **exact same vertical lines** — proving `fb0` is not yet controlling the panel.
+- **Live `/dev/mem` hardware register audit (`v9` / `v10`):**
+  - `DPU INTF1 @ 0x5e6b800`: actively scanning at exactly **90.0 Hz** (`INTF_FRAME_COUNT +0x0ac` incremented 9 frames in 100 ms).
+  - `DPU SSPP0 @ 0x5e05000`: `XR24` (`FMT=0x000236ff`, `UNPACK=0x03020001`); direct DRM `ABGR8888` (`0x34324241`) (`FMT=0x000237ff`, `UNPACK=0x03010002`).
+  - `DSI0_CTRL @ 0x5e94000`: `VID_CFG0=0x9030`, `VID_CFG1=0x4000` (`SWAP_GRB`), **`FIFO_STATUS (+0x00c) = 0x11551011`** (`VIDEO_MDP_FIFO_OVERFLOW | DLN0_HS_FIFO_OVERFLOW | DLN1_HS_FIFO_OVERFLOW` — persists 100 ms after W1C).
+  - `MXO4300 @ 0x40`: `DEVICE_ID = 41 2b 40 43`, `USERCODE = 16 81 98 08`, `STATUS = 00 08 01 00` (`DONE=1`), `FEABITS = ff ff`. Stock `mxo` driver string audit confirmed **no runtime I2C config/enable registers** exist (GPIOs `98, 28, 37, 39` only).
+- **Tested `v10` (DT-gated stock `14nm` D-PHY timings + `t_clk_post=0x0e, t_clk_pre=0x36`):** verified exact register match in hardware (`CLKOUT_TIMING=0x0e36`, `LN0/1 = 26 20 09 0b 06 02 04 a0`, `CKLN = 26 1f 09 0b 06 02 04 a0`), `dsi_err_count=1`, `DCS [3a 07] OK`. Tested both `fb0` and direct `/dev/dri/card0` `ABGR8888` (`SETCRTC` + `DIRTYFB`) — still vertical lines.
+- **Tested `v11` (`NON_BURST_SYNCH_EVENT` + stock PHY timings + `prepare_prev_first`):** still storms `dsi_err_worker: status=5` every `11.11 ms` (`440 callbacks suppressed`), still vertical lines. Reverted `panel-onyx-c69-stub.c` back to `SYNC_PULSE`.
+- **Tested `TPS6518x reg 0x01 = 0x3f → 0xbf`** (`VCOM_EN` + `V3P3_EN` bits set, matching stock `0x5e9aa4`): confirmed `TPS after VCOM: 0x01=3f 0x03=a4 0x0f=fa` — still vertical lines.
+- **Verified `mxo_power_ctrl` (`0x55d068..0x55d07c`) & `sleep_store` polarity offline:** `98=1, 28=1, 37=1, 39=1` (`0b1111`) is confirmed run mode. Confirmed stock TWRP 11 kernel has `# CONFIG_DEVMEM is not set` and `# CONFIG_DEBUG_FS is not set`.
+- **Built & tested `v12` (kernel-owned `MXO4300` + `gpio47` pull-up):** moved `MXO4300` power-on/reset before `DCS [3a 07]` & HS video in `panel-onyx-c69-stub.c`; fixed `pwrgood` GPIO readback (`gpio=1, reg0x0f=0xfa` at `11–16 ms`).
+- **🎉 BREAKTHROUGH — Check 4 (`v12`, Case B 100% proven):** starting from a clean Android splash, blanked `DSI0`/`DPU` completely (`echo 4 > /sys/class/graphics/fb0/blank`, verified `active=0`) and ran `--zero 15 1` with HV ON → **exact same vertical lines**! Proves the lines are simply `TPS6518x` HV energizing an **un-driven / unlocked `ED060XH7` panel**, not our swizzle/fb0/timing-buffer layout.
+- Full technical handoff updated in [docs/DISPLAY_STATUS.md](DISPLAY_STATUS.md).
+
 ## Next Session Resume Checklist
-1. **E-Ink display (clean solid white/black/stripes):** Refine horizontal blanking/pulse offsets (`H_LEFT`/`H_SYNC`/`H_RIGHT`) and test exact `SWAP_RGB` vs `SWAP_GRB` + byte-lane mapping in `scripts/eink_test.c` on `v6b` to get razor-sharp solid fills before touching WBF waveforms.
+1. **E-Ink display — live TWRP register diff (decisive next step):** Boot working **TWRP 11** in RAM once and dump live working `DSI0_CTRL @ 0x5e94000`, `DSI0_PHY @ 0x5e94400`, `DPU INTF1 @ 0x5e6b800`, `SSPP0 @ 0x5e05000`, `TPS6518x 0x00..0x10`, and `MXO4300` GPIO levels; diff side-by-side against mainline `v10` (paying special attention to `DSI0_FIFO_STATUS = 0x11551011`). Also add `bias-pull-up` on `gpio47` (`pwrgood`) in [dts/qcs2290-onyx-c69.dts](../dts/qcs2290-onyx-c69.dts).
 2. **Hardware Recovery & Fastboot key shortcuts:** Re-verify `abl_a` `GetBootIntoModeRecovery` timing (Power hold + 5× tap) alongside the already-verified Fastboot combo (Center hold ≥ 10 s after power-on) so both recovery paths are reliably documented.
 3. **Wi-Fi association (Issue #1):** Bake static `rmtfs`, `tqftpserv`, `qrtr-lookup`, `regulatory.db*`, and Alpine `iw` + `wpa_supplicant` + `dropbear` into the bring-up `initramfs` (RAM-only `fastboot boot`) and verify `wlan0` association + DHCP + runtime MAC from `onyxconfig/mac_address`.
 4. **Power & charging safety (Issue #4):** Investigate `pm2250` SPMI charger/VADC monitoring & charge-disable control for safe continuous wall-power use.

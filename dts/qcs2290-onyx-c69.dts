@@ -345,6 +345,14 @@
 		drive-strength = <2>;
 		bias-disable;
 	};
+
+	tps_pwrgood_default: tps-pwrgood-state {
+		pins = "gpio47";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+		input-enable;
+	};
 };
 
 &uart4 {
@@ -395,12 +403,20 @@
 &mdss_dsi0 {
 	vdda-supply = <&pm4125_l5>;
 	qcom,dsi-rgb-swap-grb;
+	qcom,dsi-t-clk-post = <0x0e>;
+	qcom,dsi-t-clk-pre = <0x36>;
 	status = "okay";
 
 	panel@0 {
 		compatible = "onyx,c69-ed060xh7-stub";
 		reg = <0>;
+		pinctrl-0 = <&tps_pwrgood_default>;
+		pinctrl-names = "default";
 		reset-gpios = <&tlmm 82 GPIO_ACTIVE_HIGH>;
+		fpga-core-en-gpios = <&tlmm 98 GPIO_ACTIVE_HIGH>;
+		fpga-prog-en-gpios = <&tlmm 28 GPIO_ACTIVE_HIGH>;
+		fpga-standby-gpios = <&tlmm 37 GPIO_ACTIVE_HIGH>;
+		fpga-reset-gpios = <&tlmm 39 GPIO_ACTIVE_HIGH>;
 
 		port {
 			panel_in: endpoint {
@@ -416,6 +432,7 @@
 };
 
 &mdss_dsi0_phy {
+	qcom,dsi-stock-phy-timings;
 	status = "okay";
 };
 

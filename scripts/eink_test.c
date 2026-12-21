@@ -24,18 +24,18 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
-/* Recovered ED060XH7 timing geometry (from DTBO + live TWRP dmesg) */
+/* Recovered ED060XH7 adjusted timing geometry (from live TWRP dmesg 1.294899) */
 #define LINE_TIME       301
 #define FRAME_LINES     769
-#define GDCLK_LOW       37    /* left(11) - hsync/2(8) + hsync*2(34) = 37 */
-#define H_LEFT          11
-#define H_SYNC          17
-#define H_RIGHT         21
-#define H_ACTIVE_PIX    252   /* 301 - 11 - 17 - 21 = 252 (exact match to LINE_TIME=301) */
-#define V_UP            5
-#define V_SYNC          2
-#define V_ACTIVE        758
-#define V_DOWN          4
+#define GDCLK_LOW       37    /* lbl(11) - lsl/2(8) + lsl*2(34) = 37 */
+#define H_LEFT          11    /* lbl */
+#define H_SYNC          17    /* lsl */
+#define H_RIGHT         17    /* lel adjusted down from 21 -> 17! */
+#define H_ACTIVE_PIX    256   /* ldl = 1024/4 = 256! (17 + 11 + 256 + 17 = 301) */
+#define V_UP            5     /* fbl */
+#define V_SYNC          2     /* fsl */
+#define V_ACTIVE        758   /* height */
+#define V_DOWN          4     /* fel */
 
 /* Recovered 16-bit timing buffer control bits (ebc_set_timing_buf_16bits_v1/v2) */
 #define BIT_DATA_MASK   0x0000FFFFU
@@ -159,12 +159,16 @@ static uint32_t swizzle_pixel(uint32_t v, int mode) {
     uint32_t b1 = (v >> 8)  & 0xFFU;
     uint32_t b2 = (v >> 16) & 0xFFU;
     switch (mode) {
-    case 1:  /* swap R<->B (XRGB8888 <-> ABGR8888) */
+    case 1:  /* R<->B: XR24->AB24 exact match to stock 0x55b3c8 (0x34324241) */
         return (b2 << 0) | (b1 << 8) | (b0 << 16);
-    case 2:  /* rotate B,G,R -> G,R,B */
+    case 2:  /* (b1, b2, b0) */
         return (b1 << 0) | (b2 << 8) | (b0 << 16);
-    case 3:  /* swap R<->G */
+    case 3:  /* R<->G: (b0, b2, b1) */
         return (b0 << 0) | (b2 << 8) | (b1 << 16);
+    case 4:  /* (b2, b0, b1) */
+        return (b2 << 0) | (b0 << 8) | (b1 << 16);
+    case 5:  /* (b1, b0, b2) */
+        return (b1 << 0) | (b0 << 8) | (b2 << 16);
     default: /* raw v */
         return v;
     }
@@ -172,19 +176,23 @@ static uint32_t swizzle_pixel(uint32_t v, int mode) {
 
 static void fill_timing_frame(uint32_t *fb, uint32_t stride_u32, uint16_t data_pattern, int stripes, int mode) {
     /*
-     * Exact ED060XH7 16-bit timing waveform matching ebc_set_timing_buf_16bits_v1:
-     *   - GDCLK (0x020000): LOW for [0, 37), HIGH for [37, 301)
-     *   - GDSP  (0x040000): HIGH except 1-line active-LOW pulse starting at y=0, x=169
-     *   - GDOE  (0x200000): HIGH for y in [2, 764] (up + active = 763 lines)
-     *   - SDOE  (0x100000): HIGH for y in [2, 764]
-     *   - SDLE  (0x400000): HIGH for x in [9, 19] on active rows (y in [7, 764])
-     *   - SDSP  (0x080000): HIGH during blanking; LOW during active source shift x in [28, 280)
+     * BIT-EXACT ED060XH7 16-bit timing waveform from ebc_set_timing_buf_16bits_v1
+     * (0x550e60..0x551660, adjusted timings lsl=17 lbl=11 lel=17 ldl=256 fsl=2 fbl=5 fel=4):
+     *   - GDCLK (0x020000): HIGH for y in [0, 764], x in [37, 300]; LOW on x in [0, 36] & y in [765, 768]
+     *   - GDSP  (0x040000): HIGH everywhere except LOW for linear [771, 1372] (y=2 x=169 .. y=4 x=168)
+     *   - GDOE  (0x200000): HIGH for y in [2, 764], x in [0, 300] (pos=602, num=229663)
+     *   - SDOE  (0x100000): HIGH for y in [2, 764], x in [0, 300] (pos=602, num=229663)
+     *   - SDLE  (0x400000): HIGH for y in [7, 764], x in [9, 19] (width 11)
+     *   - SDSP  (0x080000): LOW  for y in [7, 764], x in [37, 292] (width 256, aligned to GDCLK=37!)
+     *   - DATA  (0x00FFFF): active source words on y in [7, 764], x in [37, 292]
      */
-    const uint32_t hsync_half = H_SYNC / 2;              /* 8 */
-    const uint32_t sdle_start = H_SYNC - hsync_half;     /* 9 */
-    const uint32_t sdle_end   = sdle_start + H_LEFT;     /* 20 */
-    const uint32_t data_start = H_SYNC + H_LEFT;         /* 28 */
-    const uint32_t data_end   = data_start + H_ACTIVE_PIX; /* 280 */
+    const uint32_t hsync_half = H_SYNC / 2;               /* 8 */
+    const uint32_t sdle_start = H_SYNC - hsync_half;      /* 9 */
+    const uint32_t sdle_end   = sdle_start + H_LEFT;      /* 20 (x=9..19) */
+    const uint32_t data_start = GDCLK_LOW;                /* 37 (aligned to GDCLK rising edge!) */
+    const uint32_t data_end   = data_start + H_ACTIVE_PIX;/* 293 (x=37..292, width 256!) */
+    const uint32_t gdsp_lo_s  = 169 + V_SYNC * LINE_TIME; /* 771 */
+    const uint32_t gdsp_lo_e  = gdsp_lo_s + V_SYNC * LINE_TIME; /* 1373 (exclusive) */
 
     for (uint32_t y = 0; y < FRAME_LINES; y++) {
         uint32_t *row = fb + y * stride_u32;
@@ -196,13 +204,12 @@ static void fill_timing_frame(uint32_t *fb, uint32_t stride_u32, uint16_t data_p
 
         for (uint32_t x = 0; x < LINE_TIME; x++) {
             uint32_t v = 0;
+            uint32_t lin = y * LINE_TIME + x;
 
-            if (x >= GDCLK_LOW)
+            if (y < (V_SYNC + V_UP + V_ACTIVE) && x >= GDCLK_LOW)
                 v |= BIT_GDCLK;
 
-            /* GDSP (SPV): active-LOW starting at x=169 on line 0 through line 1, x=168 */
-            uint32_t lin = y * LINE_TIME + x;
-            if (!(lin >= 169 && lin < (169 + LINE_TIME)))
+            if (!(lin >= gdsp_lo_s && lin < gdsp_lo_e))
                 v |= BIT_GDSP;
 
             if (in_oe)
@@ -213,7 +220,7 @@ static void fill_timing_frame(uint32_t *fb, uint32_t stride_u32, uint16_t data_p
 
             if (in_vactive && x >= data_start && x < data_end) {
                 v |= (uint32_t)(row_pat & BIT_DATA_MASK);
-                /* SDSP (SPH) LOW during active shift */
+                /* SDSP (SPH) LOW during active source shift [37, 292] */
             } else {
                 v |= BIT_SDSP;
             }
@@ -225,8 +232,10 @@ static void fill_timing_frame(uint32_t *fb, uint32_t stride_u32, uint16_t data_p
 
 int main(int argc, char **argv) {
     int live = (argc > 1 && strcmp(argv[1], "--live") == 0);
+    int zero = (argc > 1 && strcmp(argv[1], "--zero") == 0);
+    if (zero) live = 1;
     int frames = 6; /* per polarity phase -> total 2 * frames (strictly DC-balanced) */
-    int mode = 0;   /* 0=raw, 1=R<->B, 2=B,G,R->G,R,B, 3=R<->G */
+    int mode = 1;   /* default 1 = R<->B exact match to stock ABGR8888 + SWAP_GRB! */
     if (argc > 2)
         frames = atoi(argv[2]);
     if (argc > 3)
@@ -239,7 +248,8 @@ int main(int argc, char **argv) {
     signal(SIGTERM, on_signal);
 
     printf("Mode: %s | DC-balanced frames/phase: %d | swizzle=%d\n",
-           live ? "LIVE (HV ENABLED!)" : "DRY-RUN (HV strictly OFF)", frames, mode);
+           zero ? "ZERO-CONTROL (HV ON, fb0 all zeros!)" : (live ? "LIVE (HV ENABLED!)" : "DRY-RUN (HV strictly OFF)"),
+           frames, mode);
 
     int fb_fd = open("/dev/fb0", O_RDWR);
     if (fb_fd < 0) { perror("/dev/fb0"); return 1; }
@@ -321,8 +331,11 @@ int main(int argc, char **argv) {
         perror("MXO4300 READ_STATUS(0x3C)");
     }
 
-    /* Pre-fill neutral NOP timing frame */
-    fill_timing_frame(fb, stride_u32, 0x0000, 0, mode);
+    /* Pre-fill neutral NOP timing frame (or all-zero for control test) */
+    if (zero)
+        memset(fb, 0, finfo.smem_len);
+    else
+        fill_timing_frame(fb, stride_u32, 0x0000, 0, mode);
 
     if (!live) {
         printf("Dry-run: writing test pattern to /dev/fb0 with HV OFF...\n");
@@ -375,25 +388,32 @@ int main(int argc, char **argv) {
     set_line_vals(g_tps_fd, 0b111, 0b111);
     usleep(5000);
 
-    /* Strictly DC-balanced refresh with 300ms neutral pause so each color is clearly visible */
     const useconds_t frame_us = 11200; /* ~90 Hz */
-    printf("Driving Phase A (0x5555 solid, %d frames, swizzle=%d)...\n", frames, mode);
-    fill_timing_frame(fb, stride_u32, 0x5555, 0, mode);
-    for (int i = 0; i < frames; i++)
-        usleep(frame_us);
+    if (zero) {
+        printf("ZERO-CONTROL: holding all-zero fb0 for %d frames...\n", frames);
+        memset(fb, 0, finfo.smem_len);
+        for (int i = 0; i < frames; i++)
+            usleep(frame_us);
+    } else {
+        /* Strictly DC-balanced refresh with 300ms neutral pause so each color is clearly visible */
+        printf("Driving Phase A (0x5555 solid, %d frames, swizzle=%d)...\n", frames, mode);
+        fill_timing_frame(fb, stride_u32, 0x5555, 0, mode);
+        for (int i = 0; i < frames; i++)
+            usleep(frame_us);
 
-    printf("Neutral pause (300 ms)...\n");
-    fill_timing_frame(fb, stride_u32, 0x0000, 0, mode);
-    usleep(300000);
+        printf("Neutral pause (300 ms)...\n");
+        fill_timing_frame(fb, stride_u32, 0x0000, 0, mode);
+        usleep(300000);
 
-    printf("Driving Phase B (0xAAAA inverse solid, %d frames, swizzle=%d)...\n", frames, mode);
-    fill_timing_frame(fb, stride_u32, 0xAAAA, 0, mode);
-    for (int i = 0; i < frames; i++)
-        usleep(frame_us);
+        printf("Driving Phase B (0xAAAA inverse solid, %d frames, swizzle=%d)...\n", frames, mode);
+        fill_timing_frame(fb, stride_u32, 0xAAAA, 0, mode);
+        for (int i = 0; i < frames; i++)
+            usleep(frame_us);
 
-    /* Neutral NOP frames before shutoff */
-    fill_timing_frame(fb, stride_u32, 0x0000, 0, mode);
-    usleep(frame_us * 2);
+        /* Neutral NOP frames before shutoff */
+        fill_timing_frame(fb, stride_u32, 0x0000, 0, mode);
+        usleep(frame_us * 2);
+    }
 
     printf("Shutting down HV rails & MXO4300...\n");
     emergency_shutdown();

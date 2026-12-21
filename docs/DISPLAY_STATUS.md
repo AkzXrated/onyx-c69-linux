@@ -15,8 +15,9 @@
   - `MXO4300 @ 0x40` responds to Lattice `READ_DEVICE_ID` (`0xE0 0 0 0`) with `0x43402b41`.
   - **The panel visibly reacts** when `scripts/eink_test.c --live` runs, and rebooting back to stock Android 11 restores the screen 100% cleanly (zero panel harm).
 - **Exact symptom (the problem to solve):**
-  - Instead of turning solid black or solid white, the Star Education splash screen becomes **streaked with horizontal/vertical lines** (depending on orientation: crisp row-wise streaks cutting across the Star logo along the edge, with most of the panel staying light grey/white).
-  - Tested across all 4 byte-lane swizzles (`0=raw`, `1=R↔B`, `2=BGR→GRB`, `3=R↔G`), both traffic modes (`SYNC_PULSE` and `NON_BURST_SYNCH_EVENT`), and with/without `GPIO 82` reset — **still produces the same streaked vertical-line glitch.**
+  - Instead of turning solid black or solid white, the Star Education splash screen becomes **streaked with vertical lines**.
+  - **BREAKTHROUGH — Check 4 (Case B 100% proven on `v12`):** even with `DSI0`/`DPU` **completely OFF** (`echo 4 > /sys/class/graphics/fb0/blank`, `active=0`, zero packets leaving the SoC), turning on `TPS6518x` HV produced the **exact same vertical lines**.
+  - That proves the vertical lines across `v6b`–`v12` are simply what the `ED060XH7` panel shows when `TPS6518x` HV energizes an **un-driven / unlocked panel** — it is **not** a swizzle bug, `fbcon`/`fb0`, `ABGR8888`, or timing-buffer layout issue. Even when `DSI0` is on, `MXO4300` behaves identically to when `DSI0` is completely off.
 
 ---
 
@@ -126,12 +127,19 @@ From `ebc_set_timing_buf_16bits_v1` (`0x550ea0`–`0x551660`) and `v2` (`0x55175
 | `0x00200000` | `21` | `GDOE` | HIGH for `V_UP + V_ACTIVE` lines (`763` lines) |
 | `0x00400000` | `22` | `SDLE` (`LE`) | Latch pulse in horizontal blanking of active rows |
 
-Horizontal formula verified directly at `0x550ed8`–`0x550ee0`:
+Horizontal formula verified directly at `0x550ed8`–`0x550ee0` and adjusted timings from live TWRP `dmesg` (`lsl=17, lbl=11, lel=17, ldl=256, fsl=2, fbl=5, fel=4`):
 ```text
 GDCLK_LOW  = left(11) - (hsync(17) >> 1) + (hsync(17) << 1) = 11 - 8 + 34 = 37
 GDCLK_HIGH = LINE_TIME(301) - GDCLK_LOW(37) = 264
 ```
-*(Discrepancy to double-check: `1024 / 4 = 256` data words vs `301 - 11 - 17 - 21 = 252`. We used `H_ACTIVE_PIX = 252` in `eink_test.c` after initially trying `256`.)*
+Bit-exact simulation of `ebc_set_timing_buf_16bits_v1` (`0x550ea0`–`0x551660`):
+- `GDCLK` (`0x020000`): HIGH for `y ∈ [0, 764], x ∈ [37, 300]`; LOW on `x ∈ [0, 36]` and `y ∈ [765, 768]` (`V_DOWN`).
+- `GDSP` (`0x040000`): HIGH except LOW for linear `[771, 1372]` (`y=2, x=169` → `y=4, x=168`, `2` full lines = `fsl`).
+- `GDOE` (`0x200000`) & `SDOE` (`0x100000`): HIGH for `y ∈ [2, 764], x ∈ [0, 300]` (`pos=602, num=229663`).
+- `SDLE` (`0x400000`): HIGH for `y ∈ [7, 764], x ∈ [9, 19]` (width `11`).
+- `SDSP` (`0x080000`) & `DATA` (`D[15:0]`): LOW/active for `y ∈ [7, 764], x ∈ [37, 292]` (width `256`, aligned to `GDCLK` rising edge `x=37`).
+
+`scripts/eink_test.c` has been updated with these exact values (plus `mode 0..5` and `--zero` control mode).
 
 ---
 
@@ -164,6 +172,16 @@ GDCLK_HIGH = LINE_TIME(301) - GDCLK_LOW(37) = 264
   - `disp_cc_mdss_esc0_clk` = `19,200,000 Hz`
   - `disp_cc_mdss_mdp_clk` = `192,000,000 Hz`
 
+- Live `/dev/mem` hardware register verification (`v10` / `v11`):
+  - `DPU INTF1 @ 0x5e6b800`: `TIMING_EN = 1`, `HCTL = 0x01330002`, `VPER = 0x0003a165` (`307×775`), `INTF_FRAME_COUNT` (`+0x0ac`) increments at exactly **90.0 Hz** (`0x756b - 0x7562 = 9` frames in `100 ms`).
+  - `DPU SSPP0 @ 0x5e05000`:
+    - Under `fb0` (`XR24`): `SIZE = 0x0301012d`, `STRIDE = 1280`, `FMT = 0x000236ff`, `UNPACK = 0x03020001`.
+    - Under direct DRM `ABGR8888` (`0x34324241`): `SIZE = 0x0301012d`, `STRIDE = 1280`, `FMT = 0x000237ff`, `UNPACK = 0x03010002`.
+  - `DSI0_CTRL @ 0x5e94000` (`6G_HW_VERSION = 0x20040001`): `CTRL = 0x00000133`, `STATUS0 = 0x00000008`, `VID_CFG0 = 0x00009030`, **`VID_CFG1 = 0x00004000` (`SWAP_GRB = 4`)**, **`FIFO_STATUS (+0x00c) = 0x11551011`** (`VIDEO_MDP_FIFO_OVERFLOW | DLN0_HS_FIFO_OVERFLOW | DLN1_HS_FIFO_OVERFLOW` — persists 100 ms after W1C clear!).
+  - `DSI0_PHY` (after DT-gated stock override in `v10`): `CLKOUT_TIMING (+0x0c4) = 0x00000e36` (`t_clk_post=0x0e, t_clk_pre=0x36`); `LN0/LN1 = 26 20 09 0b 06 02 04 a0`; `CKLN = 26 1f 09 0b 06 02 04 a0` (previously mainline calculated `CLKOUT = 0x0918`, `LN0/LN1 = 1d 19 03 04 01 03 04 a0`, `CKLN = 1d 09 03 04 01 03 04 a0`).
+  - `MXO4300 @ 0x40` readback: `DEVICE_ID = 41 2b 40 43` (`0x43402b41`), `USERCODE = 16 81 98 08`, `STATUS (0x3C) = 00 08 01 00` (`DONE=1 EN=0 BUSY=0 FAIL=0`), `FEABITS = ff ff`.
+  - **Stock `mxo` driver string audit:** no runtime I2C configuration/enable registers exist on `MXO4300`; all I2C commands are strictly for NVCM flashing/verification (`CMD_ISC_ENABLE`, `mxo_program_cfg`, `mxo_verity_*`). Runtime control is strictly the 4 GPIOs (`98`, `28`, `37`, `39`).
+
 ---
 
 ## 7. Complete Matrix of Fixes Attempted
@@ -181,8 +199,15 @@ GDCLK_HIGH = LINE_TIME(301) - GDCLK_LOW(37) = 264
 | `v6b` (`live 15`, `mode 3` `R↔G`) | Swapped `R↔G` with exact formula | 1 at boot | Not sent | No change |
 | `v7` (`live 15`, `mode 0`) | `NON_BURST_SYNCH_EVENT` + `GPIO 82` reset `<1 10, 0 10, 1 10>` + `dcs_write_buffer({0x3a, 0x07})` | **Firing every `11.11 ms` (`89.97 Hz`)!** | Failed `-22` (`-EINVAL`) | Same vertical lines / no change |
 | `v8` (`live 15`, `mode 0`) | `SYNC_PULSE` + `GPIO 82` reset + `mipi_dsi_dcs_set_pixel_format(0x07)` | **1 total** (boot only!) | Failed `-22` (`-EINVAL`) | Same vertical lines |
-| `v9` (`live 15`, `mode 0/1/3`) | Added **`ctx->panel.prepare_prev_first = true;`** + read-only `MXO4300` status (`0x3C`) | **1 total** (boot only!) | **`Sent LP DCS [3a 07] OK`!** | `MXO4300 status(0x3C) = 0x00080100` (`DONE=1 EN=0 BUSY=0 FAIL=0`). Still same vertical lines (`mode 2` not yet re-run on `v9`). |
-| Reboot to Android | `reboot -f` | N/A | N/A | Screen cleared back to 100% normal in `21 s` |
+| `v9` (`live 15`, `mode 0/1/3`, old timing) | Added **`ctx->panel.prepare_prev_first = true;`** + read-only `MXO4300` status (`0x3C`) | **1 total** (boot only!) | **`Sent LP DCS [3a 07] OK`!** | `MXO4300 status(0x3C) = 0x00080100`. Still same vertical lines |
+| `v9` (`live 15`, `mode 1/0/3`, **bit-exact timing**) | Fixed `H_RIGHT=17`, `H_ACTIVE_PIX=256`, `SDSP x=[37,292]`, `GDSP y=2 x=169` (`2` lines), `GDCLK` LOW on `V_DOWN` | **1 total** | **`OK`** | Still same vertical lines across all 3 `CTRL` byte positions |
+| **`v9` (`--zero 15 1`, clean splash)** | All-zero `fb0` (`GDOE=0, SDOE=0, GDCLK=0`) + HV ON | **1 total** | **`OK`** | **Same vertical lines — proves `fb0` is not yet controlling the panel!** |
+| **`v10` (`live 15 1`, `fb0` + direct DRM `ABGR8888`)** | DT-gated **stock `14nm` D-PHY timings** + `t_clk_post=0x0e, t_clk_pre=0x36` (verified in HW) | **1 total** | **`OK`** | Still same vertical lines (both `fb0` and `/dev/dri/card0` `ABGR8888` `SETCRTC` + `DIRTYFB`) |
+| `v11` (`live 15`, direct DRM `ABGR8888`) | `NON_BURST_SYNCH_EVENT` + stock PHY timings + `prepare_prev_first` | **Still 90 Hz storm (`440 suppressed`)** | **`OK`** | Still same vertical lines (reverted `panel-onyx-c69-stub.c` back to `SYNC_PULSE`) |
+| `v11` (`live 15`, `TPS 0x3f→0xbf`) | Added `VCOM_EN` (`0x10`) + `V3P3_EN` (`0x20`) in `TPS6518x reg 0x01` (matching stock `0x5e9aa4`) | 90 Hz storm | **`OK`** | `TPS after VCOM: 0x01=3f 0x03=a4 0x0f=fa`, still same vertical lines |
+| `v12` (`--zero 15 1`, kernel MXO) | Moved `MXO4300` power-on/reset (`98,28,37,39`) into `panel-onyx-c69-stub.c` `prepare()` before `DCS [3a 07]`; added `bias-pull-up` on `gpio47` | 1 at boot (`status=7`) | **`OK`** | `pwrgood OK at 16 ms (gpio=1, reg0x0f=0xfa)`; `DSI0_FIFO_STATUS=0x11551011`; still vertical lines |
+| **`v12` Check 4 (`fb0/blank=4` + `--zero 15 1`, clean splash)** | **`DSI0`/`DPU` completely OFF (`active=0`)** + HV ON | N/A (`DSI0` off) | N/A | **EXACT SAME vertical lines — Case B proven (HV on un-driven/unlocked panel)!** |
+| Reboot to Android | `reboot -f` | N/A | N/A | Screen cleared back to 100% normal in `~16 s` |
 
 ---
 
@@ -199,15 +224,20 @@ GDCLK_HIGH = LINE_TIME(301) - GDCLK_LOW(37) = 264
 
 ---
 
-## 9. Top Open Questions for External AI / Reviewer
+## 9. Top Open Questions & Decisive Next Step
 
 1. **Why did `DCS [3a 07]` fail with `-EINVAL` (`-22`)? — SOLVED in `v9`!**
    - `dsi_host_transfer()` returns `-EINVAL` if `!msm_host->power_on`. Setting **`ctx->panel.prepare_prev_first = true;`** fixed it immediately (`Sent LP DCS [3a 07] OK`).
-2. **Is `MXO4300` loaded & healthy (not stuck in programming/busy)? — VERIFIED in `v9`!**
-   - Lattice `READ_STATUS` (`0x3C 0x00 0x00 0x00`) returned **`0x00080100` (`DONE=1, EN=0, BUSY=0, FAIL=0`)**.
-3. **Why does `fb0` (`msmdrmfb`, `XR24`) + `qcom,dsi-rgb-swap-grb` give streaks instead of solid fills across all 4 swizzles?**
-   - Remember `msm_dsi` writes `DSI_VID_CFG1_RGB_SWAP(SWAP_GRB)` — what about **MSB/LSB bit order**, **active-HIGH vs active-LOW `GDOE`/`SDOE`/`SDLE`/`GDCLK`**, **24-bit wire packing** (`RGB888` vs `BGR888` inside `msm_dpu` `XR24`), or **`SWAP_RGB (0)`** vs **`SWAP_GBR (5)`** / **`SWAP_BRG (3)`** / **`SWAP_RBG (1)`**?
-4. **Why did `NON_BURST_SYNCH_EVENT` (`v7`, matching DTBO!) cause `DSI_ERR_STATE_TIMEOUT | DSI_ERR_STATE_FIFO` (`status=5`) every `11.11 ms` while `SYNC_PULSE` (`v6b`/`v8`) did not?**
-   - Notice `porches = 2, 2, 2` (`hfp=2, hbp=2, hpw=2, vbp=2, vfp=2, vpw=2`) and `t_clk_pre = 0x36`, `t_clk_post = 0x0e`. Could mainline's `dsi_phy_14nm` calculated `t_clk_pre`/`t_clk_post` or `HSA/HBP/HFP` power-stop bits differ from stock `qcom,mdss-dsi-panel-phy-timings`?
-5. **Does `/dev/fb0` need explicit `FBIOPAN_DISPLAY` or `DRM_IOCTL_MODE_ATOMIC` / `DIRTYFB` after `mmap` writes, or does `msmdrmfb` scan out continuously?**
-   - Note: `plane[35]` is continuously bound to `crtc-0` (`enable=1, active=1`) with `msm` video mode enabled — checking whether cache flushing or `fb` panning matters.
+2. **Is `MXO4300` loaded & healthy? Are there I2C config registers? — VERIFIED in `v9`/`v10`!**
+   - `DEVICE_ID = 41 2b 40 43`, `USERCODE = 16 81 98 08`, `STATUS (0x3C) = 00 08 01 00` (`DONE=1, EN=0, BUSY=0, FAIL=0`), `FEABITS = ff ff`.
+   - Stock `mxo` driver has **no** runtime I2C config/enable registers; runtime control is strictly GPIOs `98`, `28`, `37`, `39`.
+3. **Is `fb0` / `fbcon` / `XR24` swizzle or `TPS6518x` `0x30` bits the cause? — RULED OUT!**
+   - Even `--zero` (all-zero `fb0`) from a clean splash produced the exact same vertical lines.
+   - Direct `/dev/dri/card0` `ABGR8888` (`0x34324241`) `SETCRTC` + `DIRTYFB` confirmed `SSPP0 UNPACK = 0x03010002` — same vertical lines.
+   - Stock `14nm` D-PHY timings + `t_clk_post=0x0e, t_clk_pre=0x36` (`v10`, verified in HW) — same vertical lines.
+   - `NON_BURST_SYNCH_EVENT` (`v11`) still storms `dsi_err_worker: status=5` every `11.11 ms` even with stock PHY timings + `DCS [3a 07] OK` — reverted to `SYNC_PULSE`.
+   - `TPS6518x reg 0x01 = 0x3f → 0xbf` (`VCOM_EN` + `V3P3_EN` set, matching stock `0x5e9aa4`) — same vertical lines.
+4. **Decisive next step — side-by-side live register diff against working stock TWRP 11:**
+   - Stop guessing on mainline. Boot working **TWRP 11** in RAM once and dump the live working hardware registers (`DSI0_CTRL @ 0x5e94000`, `DSI0_PHY @ 0x5e94400`, `DPU INTF1 @ 0x5e6b800`, `SSPP0 @ 0x5e05000`, `TPS6518x 0x00..0x10`, and `MXO4300` GPIO levels), plus `DSI0_FIFO_STATUS` (`+0x00c`, currently stuck at `0x11551011` on mainline).
+   - Diffing the live working stock register snapshot directly against mainline `v10` will pinpoint the exact missing bit or register.
+5. **Minor DTS note:** `pg_gpio` (`gpio47`) reads `0` even when `reg 0x0f = 0xfa`; stock `live_fdt.dts` sets `bias-pull-up` on `gpio47`.
