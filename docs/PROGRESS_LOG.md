@@ -1,0 +1,80 @@
+# Progress Log — Onyx Boox `C69_M_STAR` Linux Port
+
+## 2026-12-19 — Session 1: Hardware Audit, Fastboot, TWRP Backup & E-Ink Breakthrough
+
+- Verified `C69_M_STAR` CPU/crypto on stock Android 11 (ADB):
+  - Verified ARMv8 HW crypto (`aes pmull sha1 sha2 crc32`); 64 MB `sha256sum` ran in **0.64 s real / 0.12 s user**.
+- Verified `C69_M_STAR` bootloader via `fastboot getvar all`:
+  - `unlocked:yes`, `secure:no`, `variant:QCS EMMC`, `product:bengal`, `current-slot:a`, `96 MiB` boot/recovery slots, `24 MiB` dtbo slots.
+- RAM-booted `Zeusx212`'s TWRP 11 (`fastboot boot recovery.img`) — root ADB up in 13 s, zero flash writes.
+- Created verified local backups (`.gitignore`d):
+  - `boot_a.img`, `boot_b.img` (identical SHA-256; kernel & DTB match `Zeusx212` prebuilts byte-for-byte)
+  - `dtbo_a.img`, `dtbo_b.img`, `vbmeta_a/b.img`, `vbmeta_system_a/b.img`, `persist.img`, `onyxconfig.img`
+  - `/sys/firmware/fdt` (decompiled to `live_fdt.dts`, 15,569 lines)
+  - `/vendor/firmware`, `/vendor/lib/modules` (`qca_cld3_wlan.ko`), `modem_a` WLAN blobs (`wlanmdsp.mbn`, `bdwlan.*`)
+  - `/proc/kallsyms` (229 `ebc_`/`mxo_`/`onyx_epdc`/`sepdc_`/`tps6518x` symbols)
+  - Decompressed stock ARM64 `Image` (33 MB)
+- **Major E-Ink RE breakthrough:**
+  - Discovered **Lattice MachXO3-4300 FPGA** (`mxo4300` @ I2C0 `0x40`, chipid `0x43402b41`, NVCM fw `mxo4300-0x1681988`) acting as DSI→parallel E-Ink transceiver!
+  - Confirmed `TPS6518x` `revId=0x66` @ I2C0 `0x68`, `ED060XH7` panel (`1024×758`, `301×769×4` 16-bit timing buffer, `LINE_TIME=301`, `GDCLK_LOW=37`, `GDCLK_HIGH=264`), factory `com.android.vcom = 164`.
+  - Confirmed `lm3630a` frontlight is not populated; `pm2250` `qpnp-smblite` exposes `input_suspend` for 24×7 charging safety; battery health `3,012 / 2,983 mAh` (~100%).
+  - Located & extracted embedded WBF waveform (`320_R118_AFE001_ES133TT3P1_TC`, 225,533 B) at offset `0x16c5580` in stock `Image` (kept local, `.gitignore`d).
+- Verified TWRP 11 renders cleanly on the E-Ink panel and touch navigation works.
+- Completed **full stock partition backup** (4.9 GiB, 65 files + SHA-256 + GPT primary/backup tables, excl. `userdata` — `super.img` exact `4,294,967,296` B, `recovery_a/b`, `modem_a/b`, `dsp_a/b`, `bluetooth_a/b`, `splash`, `metadata`, `misc`, and all bootloader/firmware partitions `xbl`, `abl`, `tz`, `rpm`, `hyp`, `keymaster`, `devcfg`, etc.).
+- Initialized clean standalone git repository (`onyx-c69-linux`) with `.gitignore`, `README.md`, and docs.
+- Tested hardware combos live (`Power + Center/Left/Right` all boot to Android) and **reverse-engineered `abl_a.img`** (`LinuxLoader` ARM64 PE at LZMA offset `0x3078`): recovered exact `GetBootIntoModeRecovery` timing and `BootIntoMode` scan-code `0x02`/`0x08` 10-second hold logic.
+- **VERIFIED HARDWARE FASTBOOT COMBO LIVE!** From powered off: hold **Center (`resin`)**, hold **Power** until turn-on (~3 s), release **Power**, **keep holding Center ≥ 10 s** → E-Ink stays frozen on Star Education splash screen, USB enumerates as **`18d1:d00d` (`fastboot`, `unlocked: yes`)**! Full safety net confirmed before any custom kernel work.
+- Installed `gcc-aarch64-linux-gnu` (16.2.1), `binutils-aarch64-linux-gnu`, `clang`/`lld`/`llvm` (23.1.6), `lz4`.
+- **Cracked full E-Ink parallel bus bitmask** by disassembling `ebc_set_timing_buf_16bits_v1` (`0x550ea0`–`0x551660`):
+  - `D[15:0]` = `0x0000FFFF`, `GDCLK` = `0x020000`, `GDSP` = `0x040000`, `SDSP` = `0x080000`, `SDOE` = `0x100000`, `GDOE` = `0x200000`, `SDLE` = `0x400000`.
+  - Confirmed `tps6518x_detect` reads `REG_REVID` (`0x10`) = `0x66`; `mxo_power_ctrl` uses standard regulator/GPIO reset (`~12.9 ms` delay) for NVCM boot.
+  - Updated [docs/EINK_RE.md](EINK_RE.md) and pushed to `AkzXrated/onyx-c69-linux`.
+- **Cloned mainline Linux `v6.19.14`**, drafted [dts/qcs2290-onyx-c69.dts](../dts/qcs2290-onyx-c69.dts) (based on `agatti.dtsi` + `pm4125.dtsi` + `qrb2210-rb1.dts`, verified against `live_fdt.dts`), built `Image.gz` + `qcs2290-onyx-c69.dtb` (fixed `CONFIG_PHY_QCOM_QUSB2=y` instead of `FEMTO_V2`).
+- **A/B boot debugging breakthrough:**
+  - `mainline Image.gz + stock dtb` booted past `abl_a`, proving `abl_a`'s `ufdt_apply_overlay(dtbo_a)` check rejected our mainline DTB.
+  - Built position-independent ARM64 **DTB-override shim** ([scripts/dtb_shim.S](../scripts/dtb_shim.S)) + embedded `initramfs` (`CONFIG_INITRAMFS_SOURCE`) so `abl_a` validates stock `dtb` while the shim swaps `x0` to our mainline `qcs2290-onyx-c69.dtb`.
+  - Discovered in TWRP that `/dev/ttyMSM*` does not exist and `qup_uart@4a90000` has no bound driver — disabled `&uart4`, removed `earlycon`, disabled `&usb_qmpphy` for pure high-speed USB2 peripheral bring-up.
+- **🎉 FIRST MAINLINE LINUX `v6.19.14` LIVE BOOT!**
+  - `fastboot boot out/c69-mainline-shim-v2.img` (100% RAM-only, zero flash writes!) brought up `0525:a4a2` (`g_ether` / `enp40s0f3u1`) in **5 seconds**.
+  - Host configured at `172.16.42.2/24` → **`PING 172.16.42.1: 0% packet loss, 0.254 ms min RTT`**!
+- Prepared **`out/c69-mainline-shim-v3.img`** (15 MiB) adding static `aarch64-linux-musl` [scripts/usb_shd.c](../scripts/usb_shd.c) (root TCP shell on `172.16.42.1:23`) and [scripts/i2cscan.c](../scripts/i2cscan.c) (since Alpine's `busybox-static` omitted `telnetd` and `i2cdetect`).
+
+## 2026-12-20 — Session 2: Full Mainline `v6.19.14` Root Shell, CPUFreq, Storage & E-Ink I2C Verified!
+
+- Booted `out/c69-mainline-shim-v3.img` (RAM-only) → live root shell via `usb_shd` (`172.16.42.1:23`, `0.271 ms` ping):
+  - **eMMC `mmcblk0` (`14.6 GiB`):** running at full **`HS400 Enhanced strobe`** (`192 MHz`, 8-bit, `CQHCI 5.10`, `ADMA 64-bit`), all 77 partitions visible, read-only `ext4` mount of `onyxconfig` (`vcom=164`) verified.
+  - **Input / buttons:** `pm8941_pwrkey` (`event0`), `pm8941_resin` (`event1`), `gpio-keys` `page_up`/`page_down` (`event2`).
+  - **Core peripherals:** `mmc1` (`4784000.mmc` MicroSD slot, CD GPIO OK), `rtc0`, `watchdog0`, `gpiochip0` (`pm2250`, 10 GPIOs), `gpiochip1` (`tlmm`, 127 GPIOs), 10 thermal zones (**`34.4–36.0 °C`** idle!).
+  - **Mainline source corrections:**
+    - `qcom,wcn3990-wifi` uses **`ath10k_snoc`** (`drivers/net/wireless/ath/ath10k/snoc.c`), **not** `ath11k`.
+    - `drivers/regulator/tps65185.c` is **not** present in mainline `v6.19.14` (only `sy7636a`).
+    - `cpufreq@f521000` (`cpufreq_hw`) was only waiting on `f550800.lmh` (`CONFIG_QCOM_LMH=y`).
+  - Clamped `pm4125_l20` to `2856–2960 mV` (stock match) and enabled `pm4125_l18` (`1800 mV`).
+- Tested hands-free `reboot -f` from mainline `v3` → booted cleanly back to Android in **20 seconds**.
+- Built & RAM-booted **`out/c69-mainline-shim-v4.img`** (with `CONFIG_QCOM_LMH=y`, `f2fs`/`vfat`/`squashfs`, `busybox --install -s /bin`, and [scripts/eink_probe.c](../scripts/eink_probe.c)):
+  - **`cpufreq_hw` LIVE:** `300, 614.4, 864, 1017.6, 1305.6, 1420.8, 1612.8, 1804.8, 2016 MHz` (`schedutil` governor!).
+  - **`VFAT` read-only mount of `modem_a` (`mmcblk0p24`):** verified (`wlanmdsp.mbn`, `bdwlan.*`).
+  - **`TPS6518x @ 0x68` verified live on mainline (low-voltage wake only):** `REG_REVID (0x10) = 0x66`, `VCOM1 (0x03) = 0xa4` (`164`), `ENABLE (0x01) = 0x00`.
+  - **`MXO4300 FPGA @ 0x40` verified live on mainline (no flash writes):** `READ_DEVICE_ID` returned **`0x43402b41`** (exact match!).
+  - **`focaltech @ 0x08`** responds natively on `/dev/i2c-1`.
+
+- Built & RAM-booted **`out/c69-mainline-shim-v5.img`** (with `CONFIG_ATH10K_SNOC=y`, `CONFIG_QCOM_Q6V5_PAS=y`, `CONFIG_QRTR_SMD=y`, `remoteproc_mpss` + `wifi` enabled in DTS, and read-only `modem_a` firmware symlinking in `/init`):
+  - **🎉 MAINLINE WI-FI `wlan0` LIVE (`phy1`, `rfkill0`, `hwcrypto 1`)!**
+  - Verified in-kernel `qrtr_ns_init()` and `qcom_common.pd-mapper.0` (Service `64`); `mpss` initially registered `SSCTL` (`43`) & `SERVREG` (`66`) while waiting for `rmtfs` & `tqftpserv`.
+  - Cross-compiled static `aarch64-linux-musl` `qrtr-lookup`, `tqftpserv`, and `rmtfs` (using `-DANDROID` + `endian.h` shim, strictly **read-only `-r`** on `modemst1`/`modemst2`/`fsg`/`fsc` = `mmcblk0p72..75`).
+  - After starting `rmtfs -r` + `tqftpserv` and restarting `remoteproc0`:
+    - `tqftpserv` served `wlanmdsp.mbn` (499 blocks) cleanly over QRTR; `qrtr-lookup` showed **14 live services** including **`69` (`ATH10k WLAN firmware service`)**, **`14` (`rmtfs`)**, and **`4096` (`tqftpserv`)**.
+    - `ath10k_snoc` detected **`wcn3990 hw1.0`**, `fw_version 0x337a015c` (`WLAN.HL.3.3.7.c1-00348`), loaded stock `bdwlan.bin` calibration (`cal file`, `hwcrypto 1`), registered **`wlan0`**, and `ip link set wlan0 up` succeeded (`UP_RC=0`, `modem` stayed `running`).
+  - Note: `ath10k_snoc` picked a random MAC because `/mnt/vendor/persist/wlan_mac.bin` wasn't staged (factory MAC lives in `onyxconfig/mac_address`). Also `regulatory.db` needs copying into `/lib/firmware/`.
+- Checked remaining prerequisites:
+  - **MicroSD slot:** `gpio88` (CD) reads `high` → no SD card inserted right now.
+  - **`pm2250` charger / battery:** `qpnp-smblite` & `qpnp-qg-lite` are **not** in-tree in mainline `v6.19.14` (`/sys/class/power_supply` is empty — must be solved before unattended 24×7 charging).
+  - **E-Ink offline check:** confirmed `ebc_set_timing_buf_16bits_v2` uses the exact same control bits `17..22` (bits `16`/`23` unused); confirmed `onyxconfig` has **no** separate `waveform.wbf`.
+  - Updated stale doc references in [README.md](../README.md) and [MAINLINE_PLAN.md](MAINLINE_PLAN.md) (`ath10k_snoc`, no in-tree `tps65185` in `v6.19.14`).
+
+## Next Session Resume Checklist
+1. Bake static `rmtfs`, `tqftpserv`, `qrtr-lookup`, `regulatory.db*`, and Alpine `iw` + `wpa_supplicant` + `dropbear` into the bring-up `initramfs` (RAM-only `fastboot boot`) and verify `wlan0` Wi-Fi association + DHCP.
+2. Set `wlan0` MAC from `onyxconfig/mac_address` at boot (in userspace, never commit to git).
+3. Test `CONFIG_DRM_MSM` + stub `301×769 @ 90 Hz` DSI video-mode panel with HV rails OFF (`ENABLE=0x00`), verify **`rgb_swap_grb`** byte ordering in stock disassembly, then run a safe HV-shutoff **black → white → stripes** refresh test!
+4. Investigate `pm2250` SPMI charger/VADC monitoring & charge-disable control for safe continuous wall-power use.
+5. Once Wi-Fi, power safety, and E-Ink are validated in RAM, plan the **internal eMMC (`mmcblk0`)** **Alpine `aarch64` / Nura (formerly postmarketOS)** rootfs layout (repurposing Android OS space like `userdata` / `super`, while keeping `modem_a`, `onyxconfig`, `persist`, `dtbo_a/b`, and all `xbl_*`/`abl_*`/`tz_*`/`rpm_*` partitions untouched).

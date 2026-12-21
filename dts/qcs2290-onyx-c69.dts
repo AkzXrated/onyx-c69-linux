@@ -1,0 +1,389 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR BSD-3-Clause)
+/*
+ * Mainline Linux Device Tree for Onyx Boox C69HD (C69_M_STAR)
+ * Qualcomm QCS2290 / Scuba IoT (agatti) + PM2250
+ *
+ * Milestone 1 (Headless bring-up):
+ *   - earlycon / uart4
+ *   - ramoops pstore @ 0x5d000000
+ *   - sdhc_1 (eMMC) & sdhc_2 (MicroSD)
+ *   - usb_dwc3 forced to peripheral (high-speed) for reliable USB gadget SSH
+ *   - pm2250 regulators, pwrkey & resin (center button)
+ *   - gpio-keys (page_up=35, page_down=70)
+ *   - i2c1 (tps6518x@68, mxo4300@40) & i2c2 (focaltech@08) — read-only probing first!
+ *
+ * Display (mdss/dsi), GPU, remoteproc, and Wi-Fi (ath10k_snoc) remain disabled until
+ * Milestone 1 boots cleanly over USB. (Note: uart4/earlycon are disabled below.)
+ */
+
+/dts-v1/;
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+#include "agatti.dtsi"
+#include "pm4125.dtsi"
+
+/ {
+	model = "Onyx Boox C69HD (C69_M_STAR)";
+	compatible = "onyx,c69-m-star", "qcom,qcs2290", "qcom,qcm2290";
+	qcom,msm-id = <0x1d9 0x10000 0x1da 0x10000>;
+	qcom,board-id = <0x22 0x400>;
+	qcom,ver-id = <0x03>;
+
+	memory@40000000 {
+		device_type = "memory";
+		reg = <0x00 0x40000000 0x00 0x3eb00000 0x00 0x80000000 0x00 0x40000000>;
+	};
+
+	aliases {
+		serial0 = &uart4;
+		sdhc1 = &sdhc_1;
+		sdhc2 = &sdhc_2;
+	};
+
+	chosen {
+		bootargs = "console=tty0 loglevel=7 ignore_loglevel rdinit=/init clk_ignore_unused pd_ignore_unused panic=10";
+	};
+
+	gpio-keys {
+		compatible = "gpio-keys";
+		label = "gpio-keys";
+		pinctrl-0 = <&onyx_gpio_keys_default>;
+		pinctrl-names = "default";
+
+		key-page-up {
+			label = "Page Up";
+			linux,code = <KEY_PAGEUP>;
+			gpios = <&tlmm 35 GPIO_ACTIVE_LOW>;
+			debounce-interval = <15>;
+			wakeup-source;
+		};
+
+		key-page-down {
+			label = "Page Down";
+			linux,code = <KEY_PAGEDOWN>;
+			gpios = <&tlmm 70 GPIO_ACTIVE_LOW>;
+			debounce-interval = <15>;
+			wakeup-source;
+		};
+	};
+
+	vph_pwr: regulator-vph-pwr {
+		compatible = "regulator-fixed";
+		regulator-name = "vph_pwr";
+		regulator-min-microvolt = <3700000>;
+		regulator-max-microvolt = <3700000>;
+		regulator-always-on;
+		regulator-boot-on;
+	};
+
+	onyx_vsys: regulator-onyx-vsys {
+		compatible = "regulator-fixed";
+		regulator-name = "onyx-vsys";
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+		gpio = <&tlmm 54 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		regulator-boot-on;
+		pinctrl-0 = <&onyx_vsys_default>;
+		pinctrl-names = "default";
+	};
+};
+
+&reserved_memory {
+	ramoops@5d000000 {
+		compatible = "ramoops";
+		reg = <0x0 0x5d000000 0x0 0x80000>;
+		record-size = <0x20000>;
+		console-size = <0x20000>;
+		ftrace-size = <0x20000>;
+		pmsg-size = <0x20000>;
+	};
+};
+
+&cpu_pd0 {
+	/delete-property/ power-domains;
+};
+
+&cpu_pd1 {
+	/delete-property/ power-domains;
+};
+
+&cpu_pd2 {
+	/delete-property/ power-domains;
+};
+
+&cpu_pd3 {
+	/delete-property/ power-domains;
+};
+
+/delete-node/ &cluster_pd;
+
+&qupv3_id_0 {
+	status = "okay";
+};
+
+&gpi_dma0 {
+	status = "okay";
+};
+
+&i2c1 {
+	clock-frequency = <400000>;
+	status = "okay";
+	/* Live on bus: mxo4300@40 (Lattice MachXO3-4300 FPGA), tps6518x@68 (TI TPS65185 rev 0x66) */
+};
+
+&i2c2 {
+	clock-frequency = <400000>;
+	status = "okay";
+	/* Live on bus: focaltech@08 (fts_ts digitizer) */
+};
+
+&pm4125_resin {
+	linux,code = <KEY_BACK>;
+	status = "okay";
+};
+
+&rpm_requests {
+	regulators {
+		compatible = "qcom,rpm-pm2250-regulators";
+		vdd_s3-supply = <&vph_pwr>;
+		vdd_s4-supply = <&vph_pwr>;
+		vdd_l1_l2_l3_l5_l6_l7_l8_l9_l10_l11_l12-supply = <&pm4125_s3>;
+		vdd_l4_l17_l18_l19_l20_l21_l22-supply = <&vph_pwr>;
+		vdd_l13_l14_l15_l16-supply = <&pm4125_s4>;
+
+		pm4125_s3: s3 {
+			regulator-min-microvolt = <1352000>;
+			regulator-max-microvolt = <1352000>;
+			regulator-boot-on;
+		};
+
+		pm4125_s4: s4 {
+			regulator-min-microvolt = <2072000>;
+			regulator-max-microvolt = <2072000>;
+			regulator-boot-on;
+		};
+
+		pm4125_l2: l2 {
+			regulator-min-microvolt = <1136000>;
+			regulator-max-microvolt = <1136000>;
+			regulator-always-on;
+			regulator-boot-on;
+		};
+
+		pm4125_l3: l3 {
+			regulator-min-microvolt = <616000>;
+			regulator-max-microvolt = <616000>;
+			regulator-always-on;
+			regulator-boot-on;
+		};
+
+		pm4125_l4: l4 {
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <2700000>;
+			regulator-allow-set-load;
+		};
+
+		pm4125_l5: l5 {
+			regulator-min-microvolt = <1232000>;
+			regulator-max-microvolt = <1232000>;
+			regulator-allow-set-load;
+			regulator-boot-on;
+		};
+
+		pm4125_l6: l6 {
+			regulator-min-microvolt = <928000>;
+			regulator-max-microvolt = <928000>;
+			regulator-always-on;
+			regulator-boot-on;
+		};
+
+		pm4125_l7: l7 {
+			regulator-min-microvolt = <664000>;
+			regulator-max-microvolt = <664000>;
+		};
+
+		pm4125_l10: l10 {
+			regulator-min-microvolt = <1304000>;
+			regulator-max-microvolt = <1304000>;
+		};
+
+		pm4125_l11: l11 {
+			regulator-min-microvolt = <1000000>;
+			regulator-max-microvolt = <1000000>;
+			regulator-boot-on;
+		};
+
+		pm4125_l12: l12 {
+			regulator-min-microvolt = <928000>;
+			regulator-max-microvolt = <928000>;
+			regulator-allow-set-load;
+			regulator-boot-on;
+		};
+
+		pm4125_l13: l13 {
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
+			regulator-allow-set-load;
+			regulator-boot-on;
+		};
+
+		pm4125_l14: l14 {
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
+			regulator-allow-set-load;
+			regulator-always-on;
+		};
+
+		pm4125_l15: l15 {
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
+			regulator-allow-set-load;
+			regulator-always-on;
+			regulator-boot-on;
+		};
+
+		pm4125_l16: l16 {
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
+			regulator-boot-on;
+		};
+
+		pm4125_l17: l17 {
+			regulator-min-microvolt = <3000000>;
+			regulator-max-microvolt = <3000000>;
+			regulator-boot-on;
+		};
+
+		pm4125_l18: l18 {
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
+			regulator-boot-on;
+		};
+
+		pm4125_l19: l19 {
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
+		};
+
+		pm4125_l20: l20 {
+			regulator-min-microvolt = <2856000>;
+			regulator-max-microvolt = <2960000>;
+			regulator-allow-set-load;
+		};
+
+		pm4125_l21: l21 {
+			regulator-min-microvolt = <2960000>;
+			regulator-max-microvolt = <3300000>;
+			regulator-allow-set-load;
+			regulator-boot-on;
+		};
+
+		pm4125_l22: l22 {
+			regulator-min-microvolt = <3312000>;
+			regulator-max-microvolt = <3312000>;
+		};
+	};
+};
+
+&sdhc_1 {
+	vmmc-supply = <&pm4125_l20>;
+	vqmmc-supply = <&pm4125_l14>;
+	pinctrl-0 = <&sdc1_state_on>;
+	pinctrl-1 = <&sdc1_state_off>;
+	pinctrl-names = "default", "sleep";
+	non-removable;
+	supports-cqe;
+	no-sdio;
+	no-sd;
+	status = "okay";
+};
+
+&sdhc_2 {
+	vmmc-supply = <&pm4125_l21>;
+	vqmmc-supply = <&pm4125_l4>;
+	cd-gpios = <&tlmm 88 GPIO_ACTIVE_LOW>;
+	pinctrl-0 = <&sdc2_state_on &sd_det_in_on>;
+	pinctrl-1 = <&sdc2_state_off &sd_det_in_off>;
+	pinctrl-names = "default", "sleep";
+	no-sdio;
+	no-mmc;
+	status = "okay";
+};
+
+&tlmm {
+	onyx_gpio_keys_default: onyx-gpio-keys-state {
+		pins = "gpio35", "gpio70";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+		input-enable;
+	};
+
+	onyx_vsys_default: onyx-vsys-state {
+		pins = "gpio54";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	sd_det_in_on: sd-det-in-on-state {
+		pins = "gpio88";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+	};
+
+	sd_det_in_off: sd-det-in-off-state {
+		pins = "gpio88";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+};
+
+&uart4 {
+	status = "disabled";
+};
+
+&usb {
+	status = "okay";
+};
+
+&usb_dwc3 {
+	dr_mode = "peripheral";
+	maximum-speed = "high-speed";
+	phys = <&usb_hsphy>;
+	phy-names = "usb2-phy";
+	/delete-property/ usb-role-switch;
+};
+
+&usb_hsphy {
+	vdd-supply = <&pm4125_l12>;
+	vdda-pll-supply = <&pm4125_l13>;
+	vdda-phy-dpdm-supply = <&pm4125_l21>;
+	status = "okay";
+};
+
+&usb_qmpphy {
+	status = "disabled";
+};
+
+&remoteproc_mpss {
+	firmware-name = "qcom/qcm2290/modem.mdt";
+	status = "okay";
+};
+
+&wifi {
+	vdd-0.8-cx-mx-supply = <&pm4125_l7>;
+	vdd-1.8-xo-supply = <&pm4125_l13>;
+	vdd-1.3-rfa-supply = <&pm4125_l10>;
+	vdd-3.3-ch0-supply = <&pm4125_l22>;
+	firmware-name = "qcm2290";
+	status = "okay";
+};
+
+&xo_board {
+	clock-frequency = <38400000>;
+};

@@ -1,0 +1,44 @@
+# Local backups, firmware blobs, kernel binaries & private dumps (NEVER commit)
+backup*/
+unpacked/
+twrp/
+dts/live_fdt.dtb
+dts/live_fdt.dts
+dts/zeusx212_dtb.dts
+dts/entry_*.dts
+dts/dtbo_entries/
+
+# Build outputs & binary images
+out/
+build/
+rootfs/
+initramfs/
+linux/
+pmaports/
+*.img
+*.bin
+*.mbn
+*.mdt
+*.b0*
+*.elf
+*.fw
+*.wbf
+*.ied
+*.ko
+*.dtb
+*.dtbo
+*.cpio*
+*.gz
+*.tar.*
+Image
+vmlinux
+kallsyms.txt
+
+# Keys / certificates
+*.pem
+*.key
+
+# Editor / OS junk
+.DS_Store
+*.swp
+__pycache__/
