@@ -403,7 +403,7 @@
 &mdss_dsi0 {
 	vdda-supply = <&pm4125_l5>;
 	qcom,dsi-rgb-swap-grb;
-	qcom,dsi-no-bllp-power-stop;
+	qcom,dsi-stock-vid-timing-regs;
 	status = "okay";
 
 	panel@0 {

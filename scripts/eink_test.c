@@ -49,7 +49,6 @@
 /* Global handles for unconditional emergency HV shutoff */
 static int g_i2c_fd = -1;
 static int g_tps_fd = -1;
-static int g_mxo_fd = -1;
 static int g_hv_active = 0;
 
 static int i2c_read_reg(int fd, uint8_t addr, uint8_t reg, uint8_t *val) {
@@ -125,21 +124,18 @@ static int get_line_val(int fd) {
 static void emergency_shutdown(void) {
     if (g_tps_fd >= 0) {
         if (g_hv_active) {
-            /* Match tps6518x_display_disable: vcom_ctrl=0, powerup=0, STANDBY */
+            /* Match tps6518x_display_disable: vcom_ctrl=0, powerup=0, STANDBY -> OFF */
             set_line_vals(g_tps_fd, 0b001, 0b111); /* keep wakeup=1 for I2C standby write */
             if (g_i2c_fd >= 0)
                 i2c_write_reg(g_i2c_fd, 0x68, 0x01, 0x40);
             usleep(30000);
+            if (g_i2c_fd >= 0)
+                i2c_write_reg(g_i2c_fd, 0x68, 0x01, 0x00);
             g_hv_active = 0;
         }
         set_line_vals(g_tps_fd, 0b000, 0b111);
         close(g_tps_fd);
         g_tps_fd = -1;
-    }
-    if (g_mxo_fd >= 0) {
-        set_line_vals(g_mxo_fd, 0b0000, 0b1111);
-        close(g_mxo_fd);
-        g_mxo_fd = -1;
     }
 }
 
@@ -301,14 +297,7 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    /* Step 2: Wake MXO4300 FPGA (NO program mode, NO flash writes) */
-    const uint32_t mxo_pins[4] = {98, 28, 37, 39};
-    g_mxo_fd = req_output_group(chip_fd, mxo_pins, 0b0111, 4, "c69-eink-mxo");
-    if (g_mxo_fd < 0) return 1;
-    usleep(15000);
-    set_line_vals(g_mxo_fd, 0b1111, 0b1111); /* deassert reset */
-    usleep(15000);
-
+    /* Step 2: MXO4300 GPIOs (98, 28, 37, 39) are owned by panel-onyx-c69-stub; read-only I2C check only */
     const uint8_t cmd_id[4] = {0xE0, 0x00, 0x00, 0x00};
     uint8_t id[4] = {0};
     if (i2c_cmd_read(g_i2c_fd, 0x40, cmd_id, 4, id, 4) < 0) {
@@ -357,13 +346,15 @@ int main(int argc, char **argv) {
     i2c_write_reg(g_i2c_fd, 0x68, 0x0b, 0x1e); /* DWNSEQ0 */
     i2c_write_reg(g_i2c_fd, 0x68, 0x0c, 0x00); /* DWNSEQ1 */
 
-    printf("Enabling TPS6518x HV rails (GPIO 99 = 1 + reg 0x01 0x0f -> 0x8f)...\n");
+    printf("Enabling TPS6518x V3P3_EN (0x20, 5ms) -> GPIO 99=1 -> 0x3f -> 0xbf...\n");
     g_hv_active = 1;
-    set_line_vals(g_tps_fd, 0b101, 0b111); /* wakeup=1, vcom_ctrl=0, v3p3/powerup=1 */
+    i2c_write_reg(g_i2c_fd, 0x68, 0x01, 0x20); /* V3P3_EN (3.3V glass logic supply) */
     usleep(5000);
-    i2c_write_reg(g_i2c_fd, 0x68, 0x01, 0x0f); /* VNEG/VEE/VPOS/VDDH enable */
+    set_line_vals(g_tps_fd, 0b101, 0b111);     /* wakeup=1, vcom_ctrl=0, powerup=1 */
     usleep(2000);
-    i2c_write_reg(g_i2c_fd, 0x68, 0x01, 0x8f); /* ACTIVE + HV rails */
+    i2c_write_reg(g_i2c_fd, 0x68, 0x01, 0x3f); /* V3P3_EN | VCOM_EN | HV rails */
+    usleep(2000);
+    i2c_write_reg(g_i2c_fd, 0x68, 0x01, 0xbf); /* ACTIVE | V3P3_EN | VCOM_EN | HV */
 
     int pg_ok = 0;
     for (int i = 0; i < 72; i++) {
@@ -387,35 +378,46 @@ int main(int argc, char **argv) {
     /* Enable VCOM (GPIO 48 = 1) */
     set_line_vals(g_tps_fd, 0b111, 0b111);
     usleep(5000);
+    printf("TPS6518x regs 0x00..0x10 after GPIO48=1:");
+    for (uint8_t r = 0; r <= 0x10; r++) {
+        uint8_t rv = 0;
+        if (i2c_read_reg(g_i2c_fd, 0x68, r, &rv) >= 0) printf(" %02x=%02x", r, rv);
+    }
+    printf("\n");
 
     const useconds_t frame_us = 11200; /* ~90 Hz */
     if (zero) {
         printf("ZERO-CONTROL: holding all-zero fb0 for %d frames...\n", frames);
         memset(fb, 0, finfo.smem_len);
+        ioctl(fb_fd, FBIOPAN_DISPLAY, &vinfo);
         for (int i = 0; i < frames; i++)
             usleep(frame_us);
     } else {
-        /* Strictly DC-balanced refresh with 300ms neutral pause so each color is clearly visible */
+        /* Strictly DC-balanced refresh with 3000ms neutral pause so each phase is easy to observe */
         printf("Driving Phase A (0x5555 solid, %d frames, swizzle=%d)...\n", frames, mode);
         fill_timing_frame(fb, stride_u32, 0x5555, 0, mode);
+        ioctl(fb_fd, FBIOPAN_DISPLAY, &vinfo);
         for (int i = 0; i < frames; i++)
             usleep(frame_us);
 
-        printf("Neutral pause (300 ms)...\n");
+        printf("Neutral pause (3000 ms)...\n");
         fill_timing_frame(fb, stride_u32, 0x0000, 0, mode);
-        usleep(300000);
+        ioctl(fb_fd, FBIOPAN_DISPLAY, &vinfo);
+        usleep(3000000);
 
         printf("Driving Phase B (0xAAAA inverse solid, %d frames, swizzle=%d)...\n", frames, mode);
         fill_timing_frame(fb, stride_u32, 0xAAAA, 0, mode);
+        ioctl(fb_fd, FBIOPAN_DISPLAY, &vinfo);
         for (int i = 0; i < frames; i++)
             usleep(frame_us);
 
         /* Neutral NOP frames before shutoff */
         fill_timing_frame(fb, stride_u32, 0x0000, 0, mode);
+        ioctl(fb_fd, FBIOPAN_DISPLAY, &vinfo);
         usleep(frame_us * 2);
     }
 
-    printf("Shutting down HV rails & MXO4300...\n");
+    printf("Shutting down HV rails...\n");
     emergency_shutdown();
     close(pg_fd);
     munmap(fb, finfo.smem_len);

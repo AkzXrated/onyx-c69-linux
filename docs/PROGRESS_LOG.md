@@ -129,11 +129,53 @@
   - Verified `0-ms` W1C on `DSI0_FIFO_STATUS`: `0x11551011 → 0x11551010` (`bit 0` clears immediately; bits `18, 22` remain set).
   - Verified `SDSP (0x080000)` offline simulation from `ebc_set_timing_buf_16bits_v1` disassembly: `LOW` on rows `7..764`, `x ∈ [37, 292]` (count `256`).
   - Tested `--zero 15 1`, `fb0` modes `0..5` (with `FBIOPAN_DISPLAY`), and direct `/dev/dri/card0` `ABGR8888` (`SETCRTC` + `DIRTYFB`) — all kept the screen 100% clean with no flash/pixel motion yet.
-  - **Brute-force swizzle-agnostic test (`0x00FFFFFF`/`0x00000000` checkerboard, direct DRM `ABGR8888`, `V3P3_EN` + HV ON, `msync` + `DIRTYFB`, `err_count=2`):** screen stayed **100% motionless**, proving `MXO4300` is not yet decoding/outputting our `DSI0` stream (top remaining suspects: `DSI0_FIFO_STATUS=0x11551010`, `byte0_intf_clk` = `32.12 MHz` vs `/2`, `EOT_PACKET_CTRL` / `hdisplay=301`).
+  - **Brute-force `0x00FFFFFF`/`0x00000000` checkerboard (`v14`, direct DRM `ABGR8888`):** screen stayed 100% motionless *(note: `00` and `11` on `D[15:0]` are both no-drive codes on `ED060XH7`, so that test was invalid for proving pixel motion)*.
+- **Session wrap-up (`v12` + `V3P3_EN` sweep & stock `Image` disassembly correction):**
+  - Cleaned up [scripts/eink_test.c](../scripts/eink_test.c): removed all userspace `MXO4300` GPIO writes/resets (`g_mxo_fd`, read-only I2C only), baked in `V3P3_EN` (`0x20 → 5 ms → GPIO 99=1 → 0x3f → 0xbf`), added `FBIOPAN_DISPLAY`, raised neutral pause between Phase A/B to `3000 ms`.
+  - Tested `v12` (`VID_CFG0=0x9030`, `SYNC_PULSE` + `BLLP_POWER_STOP | EOF_BLLP_POWER_STOP`, `td4330` PHY timing override, kernel-owned `MXO4300`, `err_count=1` boot-only): `pwrgood OK` (`11–17 ms`, `TPS 01=3f 07/08=00 0f=fa`), **`--zero 15 1` clean, modes `0, 1, 2, 3, 4, 5` all showed NO change** on the clean Star Education splash.
+  - **Correction:** the `v10`/`v12` PHY timing override (`26 20 09 0b...`, `t_clk_pre=0x36`, `t_clk_post=0x0e`) came from the **`td4330`** panel array (not `ED060XH7`/`MXO4300`); at `32.12 MHz` byteclk, `hs_prep=0x09` is ~`280 ns` vs. ~`108 ns` D-PHY max.
+  - **Corrected stock `Image` disassembly findings** (`kallsyms.txt` has zeroed addresses):
+    - `mxo_power_ctrl` is at **`0x55e6d8`** (not `0x55cff0`), called by `0x55e3f0` (probe, waits **`50 ms`** before I2C probe), `0x561138` (`mxo_suspend`), and `0x5611f0` (`mxo_resume`).
+    - `mxo_parse_dt` (`0x55de70..0x55e18c`): `gpio98` active-high (`0x00`), `gpio39`/`gpio37`/`gpio28` active-low (`0x01`); **`gpio28` (`program_enable`) is configured as input** (`0x51cc38`, `gpiod_direction_input`) and never driven by `mxo_power_ctrl(1)`.
+    - `tps6518x_vcom_enable`/`disable` at `0x5ea284`/`0x5ea2a0` (`disable` masks `reg 0x01 &= 0x2f`); no `tps6518x_display_enable` string in `Image`.
 - Full technical handoff updated in [docs/DISPLAY_STATUS.md](DISPLAY_STATUS.md).
 
+## 2026-12-22 — Session 6 (`eink-solid-fill` branch): **BREAKTHROUGH — `DSI0` HS TX Unlocked (`99.39%`) & Full-Screen `ED060XH7` Motion (`v16`)!**
+
+- **Confirmed offline checks before `v15`:**
+  - `mxo_power_ctrl` (`0x55e6d8`) calls `gpiod_direction_output_raw` (`0x51ce88`) and `gpiod_set_raw_value` (`0x51e660`, via `0x51e728`) on raw `gpio_to_desc()` descriptors (`98=1, 37=1, 39=0→1`).
+  - `qcom,mdss_dsi_epdc_cmd/timing@0` (`live_fdt.dts:13030`) **does** contain `qcom,mdss-dsi-panel-phy-timings = <0x2620090b 0x60204a0 ...>`, and stock `Image` (`0xd8ae94..0xd8af10`) parses it into `[x24 + 552]`.
+  - Located `register_ebc_transiver_ops` (`0x55b580` → `g_ebc_transiver_ops @ 0x2147130`, `mxo_ops @ 0x1f4b8a8`).
+- **`v15` (`VID_CFG0=0x9030`, spec `257 Mbps` timings, `50 ms` wait, `gpio28` input = `1`):**
+  - Rapid `LANE_STATUS (+0x0a8)` poll: **`0x00001f0f` on 500,000 / 500,000 reads** (`d0_lo=0, d1_lo=0, ck_hi=0`). Same result on `v14` (`VID_CFG0=0x0130`)!
+  - `v14` vs `v15` full `DSI0_PHY` dump (`0x5e94400..0x5e94984`) identical; `PLL_RESET_SM_READY_STATUS (+0x8cc) = 0x2f` (locked & ready).
+  - *Historical correction:* **none** of `v6b`–`v15` ever actually transmitted HS pixel data on `W=301` (also `0x034 = 0` is `VSYNC_HPOS` and `0x038 = 0x20000` is `VSYNC_VPOS`, normal).
+- **🎉 Decisive breakthrough on live `v14` (`DSI_SOFT_RESET` + `TPG` + stock 3 writes):**
+  - `DSI_SOFT_RESET (0x118)` cleared `STAT0=0, FIFO=0x11111010, LANE=0x1f1f`; `TPG=0x15` transmitted `200,000/200,000` HS on both lanes (`FIFO=0x11001010`, `or=and=0x1f0c`).
+  - Even widths (`W=300`, `W=302`) with `NON_BURST_SYNCH_EVENT` transmitted HS (`~71k/150k`), while `W=301` stayed `0/150k` until we added the **3 missing writes from stock `dsi_ctrl_hw_cmn_set_video_timing` (`0xd6d5d8..0xd6d608`)**:
+    - `REG_DSI_HS_TIMER_CTRL (+0x0bc) = 0x0003fd08`
+    - `+0x0a4 = 0x00010100` (MISR video ctrl)
+    - `+0x1e4 = 0x00000001` (self-clearing timing flush)
+  - Applying those 3 writes + `VID_CFG0=0x9130` immediately unlocked **`W=301` HS TX: `d0_lo=d1_lo=198,862/200,000` (99.43%), `TMO=0`!**
+  - `--zero 15 1` stayed clean (`0` new errors); `--live 15 1` produced **sharp right-half horizontal dotted lines** (first real HS pixel motion on `ED060XH7`!); `mode 4` intensified; `mode 5` (accumulated) filled screen & striped `STAR`.
+- **🎉 Known-good checkpoint `v16` (`out/c69-mainline-shim-v16.img`):**
+  - Baked `qcom,dsi-stock-vid-timing-regs` into `dsi_host.c` (applied **after `dsi_sw_reset()`**) + `NON_BURST_SYNCH_EVENT | BLLP_POWER_STOP | EOF_BLLP_POWER_STOP` (`VID_CFG0=0x9130`) + spec `257 Mbps` PHY timings + `50 ms` FPGA reset wait + `gpio28` input.
+  - Verified at boot: **`d0_lo=496,941 / d1_lo=496,929` of `500,000` (99.39% HS TX)**, `or=0x1f0f and=0x1f0c`, `FIFO=0x11441010`, `TMO=0`, `status=6` (`FIFO | DLN0_PHY`) firing at 90 Hz.
+  - On clean Android-restored splash: `mode 5` alone showed no change; **`mode 4` (`G=b0, R=b1, B=b2`) Run 1 shaded the right `~1/3` grey + dotted lines; `mode 4` Run 2 grew uniformly across 100% of the screen (`STAR` stayed solid black); Run 3 (`--live 25 4`) got darker.**
+  - **`--spatial 25 4` on fresh clean `v16` splash** (`y=[7..250]` `0x5555→0xAAAA`, `y=[251..500]` `0x0000 HOLD`, `y=[501..764]` `0xAAAA→0x5555`, `5000 ms` hold after Phase A, built with `zig cc -target aarch64-linux-musl` at `/tmp/eink_spatial`): produced the **exact same right `~1/3` grey gradient + horizontal dotted lines** as `mode 4` Run 1 (no 3 distinct bands; left `1/3` stayed clean white).
+- **🎉 Decisive `--nop` + `status=6` sweep on `v16`:**
+  - `DLN0_ERR (+0x0b4) = 0x00089888` → **`bit 12 (0x1000)` = `DLN0_ERR_CONTENTION_LP0`**!
+  - `FIFO_STATUS = 0x11441010`: `MDP_OVERFLOW` (`bit 0`) is `0`, **but `DLN0/1_HS_FIFO_OVERFLOW` (`bits 18, 22`) are still set** alongside `EMPTY` (`bits 16, 20`).
+  - `VID_CFG0` / `CLKOUT` sweep (HV OFF): **`BLLP_POWER_STOP` (`0x1000`: `0x9130` or `0x1130`) is strictly required for `W=301` HS TX** (`0x8130` and `0x0130` drop to `0/150k` dead); `CLKOUT=0x0e36` matched `0x0918`.
+  - Confirmed `scripts/eink_test.c` has **no** stride bug (`stride_u32 = finfo.line_length / 4 = 320` for `1280`-byte lines).
+  - **`--nop 15 4` (`CTRL` skeleton + `D[15:0]=0x0000`, `~166 ms`, no pause): 100% CLEAN!**
+  - **`--nop 250 4` (`CTRL` skeleton + `D[15:0]=0x0000`, `~2.8 s`, no `0x5555`/`0xAAAA`): FULL-SCREEN grey mesh + horizontal dotted lines!** Proves the grey drift came purely from holding `CTRL` + HV ON for `2.8–5.0 s` (during the neutral pause), **not** from `D[15:0]` pixel codes.
+
 ## Next Session Resume Checklist
-1. **E-Ink display — live TWRP register diff (decisive next step):** Boot working **TWRP 11** in RAM once and dump live working `DSI0_CTRL @ 0x5e94000`, `DSI0_PHY @ 0x5e94400`, `DPU INTF1 @ 0x5e6b800`, `SSPP0 @ 0x5e05000`, `TPS6518x 0x00..0x10`, and `MXO4300` GPIO levels; diff side-by-side against mainline `v10` (paying special attention to `DSI0_FIFO_STATUS = 0x11551011`). Also add `bias-pull-up` on `gpio47` (`pwrgood`) in [dts/qcs2290-onyx-c69.dts](../dts/qcs2290-onyx-c69.dts).
+1. **E-Ink display — prove `D[15:0]` actually latches on `v16` (known-good checkpoint `out/c69-mainline-shim-v16.img` preserved untouched):**
+   - **Remove the `3–5 s` HV-on-`CTRL` neutral pause** in `scripts/eink_test.c` (only short `15–25`-frame bursts, since `--nop 15 4` is 100% clean) and test pure short `0x5555`/`0xAAAA` bursts on `mode 4` (and `mode 1` / others).
+   - **Instrument `dsi_err_worker()`** on a diagnostic branch of `v16` to capture `FIFO_STATUS`, `DLN0_PHY_ERR`, `TIMEOUT_STATUS`, `CLK_STATUS`, `LANE_STATUS`, `STATUS0` **before W1C** (pinpoint why `CONTENTION_LP0` `0x1000` and `FIFO` bits `18`/`22` fire at 90 Hz).
+   - **Disassemble stock `Image` `D[15:0]` pixel/waveform packer** (near caller `0x551db0` of `ebc_set_timing_buf_16bits_v1` `0x550e60`) and `g_ebc_transiver_ops` (`mxo_ops @ 0x1f4b8a8`).
 2. **Hardware Recovery & Fastboot key shortcuts:** Re-verify `abl_a` `GetBootIntoModeRecovery` timing (Power hold + 5× tap) alongside the already-verified Fastboot combo (Center hold ≥ 10 s after power-on) so both recovery paths are reliably documented.
 3. **Wi-Fi association (Issue #1):** Bake static `rmtfs`, `tqftpserv`, `qrtr-lookup`, `regulatory.db*`, and Alpine `iw` + `wpa_supplicant` + `dropbear` into the bring-up `initramfs` (RAM-only `fastboot boot`) and verify `wlan0` association + DHCP + runtime MAC from `onyxconfig/mac_address`.
 4. **Power & charging safety (Issue #4):** Investigate `pm2250` SPMI charger/VADC monitoring & charge-disable control for safe continuous wall-power use.
