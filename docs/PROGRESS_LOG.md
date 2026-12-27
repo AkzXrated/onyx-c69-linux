@@ -269,10 +269,17 @@
     - Left tablet in safe hold (`en=0`).
   - Caught & fixed `IIO_VAL_INT` (`1`) return-value bug in `onyx_c69_chg_read_iio()` that made `power_supply/temp` read `0` (fixed in source & compile-verified; ready for next image build).
   - Added [scripts/charge_hold.sh](../scripts/charge_hold.sh) (`3.95 V` disable / `3.75 V` re-enable, `65 °C` `chg_temp` / `75 °C` `die_temp` cutoff, RAM-only log).
+- **`v21` / `v22` — Key-only `dropbear` SSH, `usb_shd.c` removed, Wi-Fi tooling & `temp` fix verified live (RAM-only):**
+  - Staged Alpine `aarch64` `dropbear` + `dropbearkey`, `wpa_supplicant v2.12.2`, `iw`, `musl` + `DT_NEEDED` closure, `regulatory.db*`, `rmtfs`, `tqftpserv`, `qrtr-lookup`, `charge_hold.sh`, and `udhcpc/default.script` into `.gitignore`d `initramfs` (`6.5M` gzipped); bumped [scripts/dtb_shim.S](../scripts/dtb_shim.S) `image_size` to **`56 MiB`** (`0x03800000`) and packed with empty `--ramdisk` so embedded `CONFIG_INITRAMFS_SOURCE` is the single source of truth.
+  - `v21` closed port 23 and served `dropbear` on port 22, catching host UID `1000:1000` inside `cpio`. Fixed with `cpio -o -H newc -R 0:0` + `/etc/shadow` locked `*` → **`v22` verified live:**
+    - **Port 23 closed** (`Connection refused`); **key-only `dropbear` SSH on port 22 OK**.
+    - **`onyx-c69-charger/temp` = `579` (`57.9 °C`)** — `IIO_VAL_INT` fix verified live!
+    - **`charge_hold.sh` auto-started** at boot (`vbat=3.918→3.941 V` logged in `/tmp/charge_hold.log`).
+    - **`wlan0` UP (`wcn3990 hw1.0`, `hwcrypto 1`, signed `regulatory.db`)**, **`FACTORY_MAC_MATCH=YES`** (RO `onyxconfig/mac_address`, never logged), **`Power save: on`**, live dual-band scan (**`2.4GHz=5 5GHz=2`**), and `wpa_supplicant v2.12.2` verified runnable.
+    - Root-caused `tqftpserv` `-DANDROID` paths: requires `/data/vendor/tmp/tqftpserv` RW dir + `/vendor/firmware/qcom/qcm2290/{wlanmdsp.mbn,bdwlan.bin}` symlinks (baked into [scripts/initramfs_init.sh](../scripts/initramfs_init.sh) for next build).
 
 ## Next Session Resume Checklist
-1. **Wi-Fi association & SSH hardening (Priority 1):** Stage `regulatory.db*`, runtime MAC from `onyxconfig/mac_address`, `wpa_supplicant` + DHCP, `dropbear` SSH (remove `usb_shd.c` before LAN), and `iw dev wlan0 set power_save on`.
-2. **Power & charging soak (Priority 2 follow-up):** Rebuild image with the `IIO_VAL_INT` `temp` fix; wire `scripts/charge_hold.sh` into initramfs/userspace.
-3. **Display idle sleep & polish ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):** Implement `MXO4300` power-off in `unprepare()`, blank CRTC between updates, remove temporary `regulator-always-on;` flags once consumers own rails, plus optional WBF greyscale / `TPS6518x` daemon.
+1. **Wi-Fi live association test (Priority 1 wrap):** Drop local `/etc/wpa_supplicant.conf` over SSH on `v22`, run `wpa_supplicant` + `udhcpc`, and verify SSH over `wlan0` (USB-C unplugged). Next image build picks up the baked `/vendor/firmware/qcom/qcm2290` + RW dir symlinks automatically.
+2. **Display idle sleep & polish (Priority 3, [Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):** Implement `MXO4300` power-off in `unprepare()`, blank CRTC between updates, remove temporary `regulator-always-on;` flags once consumers own rails (largest remaining `chg_temp` drop!).
 4. **SoC bus leak & hardening:** Investigate why `mas_anoc_snoc`/`mas_bimc_snoc` are pinned at `INT_MAX`, add `syscon-reboot-mode` (so `reboot bootloader` works), add `/dev/watchdog0` feeder, and run a 24 h RAM soak test.
 5. **Internal eMMC rootfs:** Only after items 1–4 pass in RAM, plan the **internal eMMC (`mmcblk0`)** **Alpine `aarch64` / Nura (formerly postmarketOS)** rootfs layout (keeping `modem_a`, `onyxconfig`, `persist`, `dtbo_a/b`, and all `xbl_*`/`abl_*`/`tz_*`/`rpm_*` partitions untouched).

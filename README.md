@@ -50,7 +50,7 @@ Because mainline Linux already has:
 | **Mainline Linux `v6.19.14` live boot (`0525:a4a2`, root shell `usb_shd`)** | **Verified live** |
 | **eMMC `HS400` (all 77 parts, `ext4`/`vfat`), `cpufreq_hw` (`0.3–2.016 GHz`), 4 buttons, `rtc0`, `watchdog0`** | **Verified live** |
 | Mainline I2C probe: `focaltech@08`, `TPS6518x@68` (`0x66`), `MXO4300@40` (`0x43402b41`) | **Verified live** |
-| **Mainline Wi-Fi (`ath10k_snoc` + `qcom_q6v5_pas` + `rmtfs -r` + `tqftpserv` → `wlan0` UP)** | **Verified live** |
+| **Mainline Wi-Fi (`ath10k_snoc`, `regulatory.db*`, factory MAC, `power_save`, dual-band scan) & key-only `dropbear` SSH (`v22`)** | **Verified live (`port 23` closed)** |
 | Internal-eMMC Alpine / Nura (formerly postmarketOS) `aarch64` rootfs | Planned (after Wi-Fi, power safety & display) |
 | **Mainline `pm2250` ADC5 telemetry & `SMBLite` charge-hold (`v20`, `0x1046` bit 0)** | **Verified live** |
 | **Mainline DRM/DSI (`CONFIG_DRM_MSM=y`, `v18` `v=20/2/20 @ 21413 kHz`, post-enable `DSI0` resync)** | **Verified live (3/3 boots)** |
@@ -70,7 +70,7 @@ Because mainline Linux already has:
 - **Double-buffered DRM `ABGR8888` vblank page flips ([scripts/eink_drm_flip.c](scripts/eink_drm_flip.c)) & 1-bit DU UI/partial-update demo ([scripts/eink_ui_demo.c](scripts/eink_ui_demo.c))** — zero tearing, **sub-byte shift order `6, 4, 2, 0` proven**, **razor-sharp inverted header, crisp text, `1px/2px/4px/8px` checkerboards, and spotless zero-flash partial updates (`00/05 → 05/05`)**!
 
 **Still open (how to help):**
-- **Wi-Fi completion:** `regulatory.db`, staging factory MAC from `onyxconfig/mac_address` at runtime, `wpa_supplicant`/DHCP association tests.
+- **Wi-Fi completion:** `regulatory.db*`, runtime factory MAC from read-only `onyxconfig/mac_address`, `wpa_supplicant v2.12.2`, `iw` (`power_save on`), dual-band scan (`2.4 + 5 GHz`), and key-only `dropbear` SSH (`usb_shd.c` removed) are live on `v22`; LAN WPA2/DHCP association test is next.
 - **E-Ink polish ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):** multi-frame WBF greyscale engine, idle video pause / safe HV power-down (`500 ms`), and wrapping `TPS6518x` safely into a minimal kernel driver or daemon.
 - **Power & charging safety:** `pm4125_adc` (`qcom,spmi-adc5` @ `0x3100`) and minimal `onyx-c69-smblite-chg` (`0x1046` bit 0 charge-hold keeping `USBIN` active) are live on `v20`; [scripts/charge_hold.sh](scripts/charge_hold.sh) adds hysteresis (`3.95 V` / `3.75 V`) + thermal cutoff. Fuel-gauge SoC / long-term soak testing still open.
 - **Internal eMMC rootfs:** Designing a clean Alpine `aarch64` / Nura (formerly postmarketOS) layout on `mmcblk0` while preserving bootloader, radio, and calibration partitions.

@@ -20,7 +20,7 @@ _start:
     b       real_start          /* 0x00: code0 (jump past header) */
     .long   0                   /* 0x04: code1 */
     .quad   0                   /* 0x08: text_offset */
-    .quad   0x02a00000          /* 0x10: image_size (42 MiB — covers 2M + kernel + bss) */
+    .quad   0x03800000          /* 0x10: image_size (56 MiB — covers 2M + kernel + bss) */
     .quad   0x0000000a          /* 0x18: flags (LE, 4K pages, place anywhere) */
     .quad   0                   /* 0x20: res2 */
     .quad   0                   /* 0x28: res3 */
