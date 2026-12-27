@@ -54,8 +54,8 @@ Because mainline Linux already has:
 | Internal-eMMC Alpine / Nura (formerly postmarketOS) `aarch64` rootfs | Planned (after Wi-Fi, power safety & display) |
 | Mainline `pm2250` charger / battery monitor (`qpnp-smblite` / `qpnp-qg-lite` not in-tree) | Needs driver/SPMI |
 | **Mainline DRM/DSI (`CONFIG_DRM_MSM=y`, `v18` `v=20/2/20 @ 21413 kHz`, post-enable `DSI0` resync)** | **Verified live (3/3 boots)** |
-| **🎉 E-Ink solid black-to-white + clean `--zero` + museum-quality `758×1024` vblank DRM (`v18`)** | **Verified live (3/3 boots)** |
-| 1-bit partial updates, WBF greyscale engine & video pause ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)) | Next |
+| **🎉 E-Ink `758×1024` vblank DRM UI card, crisp text, checkerboards & 1-bit partial updates (`v18`)** | **Verified live** |
+| WBF greyscale engine, idle video pause & crash-safe HV daemon/driver ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)) | Next |
 
 ## What Is Tested vs. Still Open
 
@@ -67,11 +67,11 @@ Because mainline Linux already has:
 - `ath10k_snoc` Wi-Fi bring-up (`remoteproc0` + `rmtfs -r` + `tqftpserv` → `wlan0` UP).
 - Mainline DRM/DSI (`CONFIG_DRM_MSM=y`, `DPU rev 0x60050000`, `v18` `301×769`, `vfp=20, vbp=20, vpw=2 @ 21413 kHz`, `CLKOUT=0x0e36`, post-enable `LP-11 → DSI_SOFT_RESET → HS` resync in kernel, `FIFO=0x11001010`, `95.6–95.7%` HS TX, `0` ongoing errors, `DCS [3a 07] OK`, `TPS6518x V3P3_EN`).
 - **3/3 fresh boots passed (`v18`)** with zero manual pokes: `--live 15` solid black→white + `--zero 15` untouched white!
-- **Double-buffered DRM `ABGR8888` vblank page flips ([scripts/eink_drm_flip.c](scripts/eink_drm_flip.c))** — zero tearing, ghost square gone, **sub-byte shift order `6, 4, 2, 0` proven** (`--comb` laser-straight vs `--comb-rev` 4-px sawtooth).
+- **Double-buffered DRM `ABGR8888` vblank page flips ([scripts/eink_drm_flip.c](scripts/eink_drm_flip.c)) & 1-bit DU UI/partial-update demo ([scripts/eink_ui_demo.c](scripts/eink_ui_demo.c))** — zero tearing, **sub-byte shift order `6, 4, 2, 0` proven**, **razor-sharp inverted header, crisp text, `1px/2px/4px/8px` checkerboards, and spotless zero-flash partial updates (`00/05 → 05/05`)**!
 
 **Still open (how to help):**
 - **Wi-Fi completion:** `regulatory.db`, staging factory MAC from `onyxconfig/mac_address` at runtime, `wpa_supplicant`/DHCP association tests.
-- **E-Ink driver completion ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):** 1-bit DU partial updates (`01` darken, `10` lighten, `00` hold), multi-frame WBF greyscale engine, idle video pause / safe HV power-down, and wrapping `TPS6518x` safely into a kernel driver or daemon.
+- **E-Ink polish ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):** multi-frame WBF greyscale engine, idle video pause / safe HV power-down (`500 ms`), and wrapping `TPS6518x` safely into a minimal kernel driver or daemon.
 - **Power management:** Mainline `pm2250` / `pm4125` battery monitoring and charging control (for safe continuous wall-power use).
 - **Internal eMMC rootfs:** Designing a clean Alpine `aarch64` / Nura (formerly postmarketOS) layout on `mmcblk0` while preserving bootloader, radio, and calibration partitions.
 - **Hardware revision reports:** Testing on other `C69` batches (eMMC vendor/capacity, `VCOM`, touch/FPGA IDs, `dtbo` differences).

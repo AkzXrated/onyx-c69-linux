@@ -248,11 +248,13 @@
     - `--comb 15` (`shift = 6 - 2*(sy%4)`) = **laser-straight diagonal** vs `--comb-rev 15` (`shift = 2*(sy%4)`) = **4-px dashed sawtooth** → **`MSB→LSB: 6, 4, 2, 0` 100% proven!**
   - **Built `out/c69-mainline-shim-v18.img`** adding `msm_dsi_host_c69_resync()` (`b = msm_host->ctrl_base - 4`, since `ctrl_base` is `0x5e94004` on 6G v2.4) triggered via `200 ms` delayed work in `onyx_c69_stub_enable()`. (Preserved `v16.img`, `v17diag.img`, `v17.img` untouched.)
   - **3/3 fresh Android→fastboot→RAM boots PASSED** with zero manual pokes (`FIFO=0x11001010`, `95.6–95.7%` HS, `TMO=0`, `CLKOUT=0x0e36`, 1–3 transient `status=6` on reset only, **`0` ongoing errors**): every boot flashed **solid BLACK → solid WHITE** on `--live 15` and stayed **100% untouched WHITE** on `--zero 15`!
+  - **🎉 First full mainline Linux UI dashboard card & partial updates ([scripts/eink_ui_demo.c](../scripts/eink_ui_demo.c)):** `--demo 12` rendered crisp inverted `ONYX C69HD / MAINLINE LINUX 6.19.14` header, 5 status rows, progress bar, `1px/2px/4px/8px` checkerboards, and **5 spotless zero-flash 1-bit DU partial updates (`00/05 → 05/05`)** with zero ghosting, zero tearing, `0` new DSI errors, and HV safely OFF between ticks!
 
 ## Next Session Resume Checklist
-1. **E-Ink display driver & UI ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):**
-   - Build a 1-bit DU partial-update renderer on top of [scripts/eink_drm_flip.c](../scripts/eink_drm_flip.c) (`01` darken, `10` lighten, `00` hold) with crisp text/dashboard layout and periodic full-flash anti-ghosting.
-   - Add idle video pause / safe HV power-down (`500 ms` delay) + crash-safe `TPS6518x` wrapper; optionally add multi-frame WBF greyscale & test `22407 kHz` (`90 Hz`).
+1. **E-Ink display polish ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):**
+   - Add idle video pause / safe HV power-down (`500 ms` delay) + crash-safe `TPS6518x` kernel driver or watchdog daemon.
+   - Optionally add multi-frame WBF greyscale (4/16-level GC16) & test `22407 kHz` (`90 Hz`).
+   - Verify `blank 4 → 0` recovery on `v18` with auto-resync.
 2. **Hardware Recovery & Fastboot key shortcuts:** Re-verify `abl_a` `GetBootIntoModeRecovery` timing (Power hold + 5× tap) alongside the already-verified Fastboot combo (Center hold ≥ 10 s after power-on) so both recovery paths are reliably documented.
 3. **Wi-Fi association (Issue #1):** Bake static `rmtfs`, `tqftpserv`, `qrtr-lookup`, `regulatory.db*`, and Alpine `iw` + `wpa_supplicant` + `dropbear` into the bring-up `initramfs` (RAM-only `fastboot boot`) and verify `wlan0` association + DHCP + runtime MAC from `onyxconfig/mac_address`.
 4. **Power & charging safety (Issue #4):** Investigate `pm2250` SPMI charger/VADC monitoring & charge-disable control for safe continuous wall-power use.

@@ -16,6 +16,7 @@
 - **🎉 Double-buffered DRM `ABGR8888` vblank page flips ([scripts/eink_drm_flip.c](../scripts/eink_drm_flip.c)):**
   - Eliminated the moving ghost square & tearing completely (`F`, `64×64` square, inset `4 px` border, corner-to-corner diagonal are museum-quality razor-sharp; only a faint single-pixel vertical coupling trace under `F`'s stem remains on raw single-pulse `01`).
   - **Sub-byte bit order proven (`--comb` vs `--comb-rev`):** `shift = 6 - 2*(sy%4)` (**`MSB→LSB: 6, 4, 2, 0`**) produced a laser-straight 2-px diagonal; `shift = 2*(sy%4)` shattered it into a **4-px dashed sawtooth**!
+  - **🎉 1-bit DU UI status card & partial updates verified ([scripts/eink_ui_demo.c](../scripts/eink_ui_demo.c)):** rendered full `758×1024` inverted header (`ONYX C69HD / MAINLINE LINUX 6.19.14`), 5 crisp status rows, progress bar, `1px/2px/4px/8px` checkerboards (1 px = smooth uniform 50% grey, 8 px = razor-sharp chess tiles), and **5 spotless zero-flash partial updates (`00/05 → 05/05`)** with zero ghosting, zero tearing, zero DSI errors, and HV safely OFF between ticks!
 - **Fixed strict `pwrgood` check in [scripts/eink_test.c](../scripts/eink_test.c):** line `214` now requires `pg_pin == 1 && pg_reg == 0xfa` (matching `scripts/eink_drm_flip.c`).
 - **🎉 FIRST SOLID BLACK-THEN-WHITE FILL ON MAINLINE LINUX `v6.19.14` (`2026-12-27`):**
   - **Root cause found & fixed:** stock `vfp=2, vbp=2, vpw=2` leaves only `6` vertical blanking lines, below QCM2290 DPU's `prog_fetch_lines_worst_case = 24` lines (`dpu_6_5_qcm2290.h:89`), causing `VIDEO_MDP_FIFO` + `DLN0/1_HS_FIFO` overflow/underflow on **990/990 frames**.
@@ -209,6 +210,7 @@ Under mainline `/dev/fb0` (`XR24`, memory `[B, G, R, X]`):
 | **`v17` (clean non-diag, `CLKOUT=0x0e36`)** | Boot #1 with `0x0e36` from boot (no `c69diag`), then post-boot `DSI_SOFT_RESET` | **`0`** (1 on rst) | **`OK`** | Boot stuck on Star logo (proved **`0x0e36` alone is NOT the fix**); post-boot `LP-11 → SOFT_RESET → HS` immediately woke it (black→white)! |
 | **`v17` + `eink_drm_flip` (`--geom`, `--comb`, `--comb-rev`)** | Double-buffered `ABGR8888` vblank `PAGE_FLIP` | **`0`** new | **`OK`** | **🎉 Ghost square & tearing GONE!** `--comb` (`6,4,2,0`) = laser-straight diagonal; `--comb-rev` (`0,2,4,6`) = 4-px sawtooth! |
 | **`v18` (3/3 fresh boots, zero manual pokes!)** | Baked `msm_dsi_host_c69_resync()` (`ctrl_base - 4`) into kernel `enable()` + `200 ms` delayed work | 1–3 on rst, **`0`** ongoing | **`OK`** | **🎉 3/3 PASS!** All 3 boots (`FIFO=0x11001010`, `95.6–95.7%` HS, `CLKOUT=0x0e36`): `--live 15` = solid BLACK→WHITE, `--zero 15` = untouched WHITE! |
+| **`v18` + `eink_ui_demo --demo 12`** | Full `758×1024` status card + 5 true 1-bit DU partial updates (`00/05→05/05`) | **`0`** new | **`OK`** | **🎉 Spotless!** Inverted header, crisp text, `1/2/4/8 px` checkerboards, zero-flash partial updates w/ zero ghosting! |
 | Reboot to Android | `reboot -f` | N/A | N/A | Screen clears back to 100% normal in `~18 s` |
 
 ---
