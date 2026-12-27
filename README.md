@@ -53,7 +53,7 @@ Because mainline Linux already has:
 | **Mainline Wi-Fi (`ath10k_snoc`, 5 GHz `318.6/239.8 Mbit/s` TCP, factory MAC, `power_save`) & key-only `dropbear` SSH (`v23`)** | **Verified live (`port 23` closed)** |
 | Internal-eMMC Alpine / Nura (formerly postmarketOS) `aarch64` rootfs | Planned (after Wi-Fi, power safety & display) |
 | **Mainline `pm2250` ADC5 telemetry & `SMBLite` charge-hold (`v20`, `0x1046` bit 0)** | **Verified live** |
-| **Mainline DRM/DSI (`v23`: `v=20/2/20 @ 21413 kHz`, `MXO4300` + `l18` + `l5` idle sleep & cold wake)** | **Verified live** |
+| **Mainline SoC cleanup (`v25`: `sync_state=1`, no `INT_MAX` ICC, `pon` `reboot bootloader`, no `clk/pd_ignore_unused`)** | **Verified live** |
 | **🎉 E-Ink `758×1024` vblank DRM UI card, crisp text, checkerboards & 1-bit partial updates (`v18`)** | **Verified live** |
 | WBF greyscale engine, idle video pause & crash-safe HV daemon/driver ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)) | Next |
 

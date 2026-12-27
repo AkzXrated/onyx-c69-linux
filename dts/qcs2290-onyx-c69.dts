@@ -43,7 +43,7 @@
 	};
 
 	chosen {
-		bootargs = "console=tty0 loglevel=7 ignore_loglevel rdinit=/init clk_ignore_unused pd_ignore_unused panic=10";
+		bootargs = "console=tty0 loglevel=7 ignore_loglevel rdinit=/init panic=10";
 	};
 
 	gpio-keys {
@@ -439,6 +439,12 @@
 
 &spmi_bus {
 	pmic@0 {
+		pon@800 {
+			compatible = "qcom,pm8998-pon";
+			mode-bootloader = <0x2>;
+			mode-recovery = <0x1>;
+		};
+
 		pm4125_adc: adc@3100 {
 			compatible = "qcom,spmi-adc5";
 			reg = <0x3100>;
@@ -499,6 +505,26 @@
 			io-channel-names = "vbat", "vbus", "temp";
 		};
 	};
+};
+
+&gpu {
+	status = "disabled";
+};
+
+&gpucc {
+	status = "disabled";
+};
+
+&adreno_smmu {
+	status = "disabled";
+};
+
+&camss {
+	status = "disabled";
+};
+
+&venus {
+	status = "disabled";
 };
 
 &xo_board {
