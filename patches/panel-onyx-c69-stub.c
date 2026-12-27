@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Minimal MIPI-DSI video-mode stub panel driver for Onyx Boox C69HD
+ * (C69_M_STAR / Lattice MachXO3-4300 + ED060XH7).
+ *
+ * Matches DTBO dsi_epdc_cmd:
+ *   - 301x769 @ 90 Hz, 2 lanes, RGB888, porches all 2
+ *   - NON_BURST_SYNCH_EVENT traffic mode (no SYNC_PULSE / BURST flag)
+ *   - Optional reset-gpios (GPIO 82): 1 (10ms) -> 0 (10ms) -> 1 (10ms)
+ *   - LP DCS init: [0x3a, 0x07] (stock qcom,mdss-dsi-on-command)
+ *
+ * SAFETY: Strictly does NOT drive TPS6518x high-voltage rails or GPIOs.
+ */
+
+#include <linux/delay.h>
+#include <linux/gpio/consumer.h>
+#include <linux/module.h>
+#include <linux/of.h>
+
+#include <drm/drm_mipi_dsi.h>
+#include <drm/drm_modes.h>
+#include <drm/drm_panel.h>
+#include <drm/drm_probe_helper.h>
+
+struct onyx_c69_stub {
+	struct drm_panel panel;
+	struct mipi_dsi_device *dsi;
+	struct gpio_desc *reset_gpio;
+	struct gpio_desc *fpga_core_en_gpio;
+	struct gpio_desc *fpga_prog_en_gpio;
+	struct gpio_desc *fpga_standby_gpio;
+	struct gpio_desc *fpga_reset_gpio;
+};
+
+static inline struct onyx_c69_stub *to_onyx_c69_stub(struct drm_panel *panel)
+{
+	return container_of(panel, struct onyx_c69_stub, panel);
+}
+
+static const struct drm_display_mode onyx_c69_stub_mode = {
+	/* 301 + 2 + 2 + 2 = 307, 769 + 2 + 2 + 2 = 775, 90 Hz -> 21,413 kHz */
+	.clock = (307 * 775 * 90) / 1000,
+	.hdisplay = 301,
+	.hsync_start = 301 + 2,
+	.hsync_end = 301 + 2 + 2,
+	.htotal = 301 + 2 + 2 + 2,
+	.vdisplay = 769,
+	.vsync_start = 769 + 2,
+	.vsync_end = 769 + 2 + 2,
+	.vtotal = 769 + 2 + 2 + 2,
+	.width_mm = 90,
+	.height_mm = 122,
+	.type = DRM_MODE_TYPE_DRIVER | DRM_MODE_TYPE_PREFERRED,
+};
+
+static int onyx_c69_stub_prepare(struct drm_panel *panel)
+{
+	struct onyx_c69_stub *ctx = to_onyx_c69_stub(panel);
+	struct device *dev = &ctx->dsi->dev;
+	int ret;
+
+	/*
+	 * Power up & release MXO4300 FPGA BEFORE DCS [3a 07] and HS video mode!
+	 * DTS specifies GPIO_ACTIVE_HIGH so value 1 = physical HIGH (run mode,
+	 * matching mxo_power_ctrl / sleep_store verified from stock Image).
+	 */
+	if (ctx->fpga_core_en_gpio)
+		gpiod_set_value_cansleep(ctx->fpga_core_en_gpio, 1);
+	if (ctx->fpga_prog_en_gpio)
+		dev_info(dev, "MXO4300 prog_en (GPIO 28) input level = %d\n",
+			 gpiod_get_value_cansleep(ctx->fpga_prog_en_gpio));
+	if (ctx->fpga_standby_gpio)
+		gpiod_set_value_cansleep(ctx->fpga_standby_gpio, 1);
+	if (ctx->fpga_reset_gpio) {
+		gpiod_set_value_cansleep(ctx->fpga_reset_gpio, 0);
+		msleep(15);
+		gpiod_set_value_cansleep(ctx->fpga_reset_gpio, 1);
+		msleep(50);
+		dev_info(dev, "MXO4300 FPGA powered & released (50 ms wait) before DCS/HS video\n");
+	}
+
+	/* Match qcom,mdss-dsi-reset-sequence = <1 10, 0 10, 1 10> */
+	if (ctx->reset_gpio) {
+		gpiod_set_value_cansleep(ctx->reset_gpio, 1);
+		msleep(10);
+		gpiod_set_value_cansleep(ctx->reset_gpio, 0);
+		msleep(10);
+		gpiod_set_value_cansleep(ctx->reset_gpio, 1);
+		msleep(10);
+	}
+
+	/* Match qcom,mdss-dsi-on-command = [15 01 00 00 09 00 02 3a 07] (LP short write) */
+	ret = mipi_dsi_dcs_set_pixel_format(ctx->dsi, 0x07);
+	if (ret < 0)
+		dev_warn(dev, "DCS [3a 07] failed (%d) — continuing\n", ret);
+	else
+		dev_info(dev, "Sent LP DCS [3a 07] OK\n");
+	msleep(9);
+
+	return 0;
+}
+
+static int onyx_c69_stub_unprepare(struct drm_panel *panel)
+{
+	return 0;
+}
+
+static int onyx_c69_stub_get_modes(struct drm_panel *panel,
+				   struct drm_connector *connector)
+{
+	return drm_connector_helper_get_modes_fixed(connector,
+						    &onyx_c69_stub_mode);
+}
+
+static const struct drm_panel_funcs onyx_c69_stub_funcs = {
+	.prepare = onyx_c69_stub_prepare,
+	.unprepare = onyx_c69_stub_unprepare,
+	.get_modes = onyx_c69_stub_get_modes,
+};
+
+static int onyx_c69_stub_probe(struct mipi_dsi_device *dsi)
+{
+	struct device *dev = &dsi->dev;
+	struct onyx_c69_stub *ctx;
+	int ret;
+
+	ctx = devm_drm_panel_alloc(dev, struct onyx_c69_stub, panel,
+				   &onyx_c69_stub_funcs,
+				   DRM_MODE_CONNECTOR_DSI);
+	if (IS_ERR(ctx))
+		return PTR_ERR(ctx);
+
+	ctx->dsi = dsi;
+	ctx->reset_gpio = devm_gpiod_get_optional(dev, "reset", GPIOD_OUT_LOW);
+	if (IS_ERR(ctx->reset_gpio))
+		return dev_err_probe(dev, PTR_ERR(ctx->reset_gpio),
+				     "failed to get reset gpio\n");
+
+	ctx->fpga_core_en_gpio = devm_gpiod_get_optional(dev, "fpga-core-en", GPIOD_OUT_LOW);
+	if (IS_ERR(ctx->fpga_core_en_gpio))
+		return dev_err_probe(dev, PTR_ERR(ctx->fpga_core_en_gpio),
+				     "failed to get fpga-core-en gpio\n");
+	ctx->fpga_prog_en_gpio = devm_gpiod_get_optional(dev, "fpga-prog-en", GPIOD_IN);
+	if (IS_ERR(ctx->fpga_prog_en_gpio))
+		return dev_err_probe(dev, PTR_ERR(ctx->fpga_prog_en_gpio),
+				     "failed to get fpga-prog-en gpio\n");
+	ctx->fpga_standby_gpio = devm_gpiod_get_optional(dev, "fpga-standby", GPIOD_OUT_LOW);
+	if (IS_ERR(ctx->fpga_standby_gpio))
+		return dev_err_probe(dev, PTR_ERR(ctx->fpga_standby_gpio),
+				     "failed to get fpga-standby gpio\n");
+	ctx->fpga_reset_gpio = devm_gpiod_get_optional(dev, "fpga-reset", GPIOD_OUT_LOW);
+	if (IS_ERR(ctx->fpga_reset_gpio))
+		return dev_err_probe(dev, PTR_ERR(ctx->fpga_reset_gpio),
+				     "failed to get fpga-reset gpio\n");
+
+	mipi_dsi_set_drvdata(dsi, ctx);
+
+	dsi->lanes = 2;
+	dsi->format = MIPI_DSI_FMT_RGB888;
+	/* v16: VID_CFG0=0x9130 (NON_BURST_SYNCH_EVENT + BLLP_POWER_STOP) with spec 257 Mbps 14nm timings */
+	dsi->mode_flags = MIPI_DSI_MODE_VIDEO |
+			  MIPI_DSI_MODE_LPM;
+
+	/* Ensure msm_dsi_host_power_on() runs before prepare() so DCS [3a 07] succeeds */
+	ctx->panel.prepare_prev_first = true;
+
+	drm_panel_add(&ctx->panel);
+
+	ret = mipi_dsi_attach(dsi);
+	if (ret < 0) {
+		drm_panel_remove(&ctx->panel);
+		return dev_err_probe(dev, ret, "failed to attach DSI\n");
+	}
+
+	dev_info(dev, "Onyx C69HD stub DSI panel ready (v16: 301x769 @ 90 Hz, sync_event, HV OFF)\n");
+	return 0;
+}
+
+static void onyx_c69_stub_remove(struct mipi_dsi_device *dsi)
+{
+	struct onyx_c69_stub *ctx = mipi_dsi_get_drvdata(dsi);
+
+	mipi_dsi_detach(dsi);
+	drm_panel_remove(&ctx->panel);
+}
+
+static const struct of_device_id onyx_c69_stub_of_match[] = {
+	{ .compatible = "onyx,c69-ed060xh7-stub" },
+	{ /* sentinel */ }
+};
+MODULE_DEVICE_TABLE(of, onyx_c69_stub_of_match);
+
+static struct mipi_dsi_driver onyx_c69_stub_driver = {
+	.probe = onyx_c69_stub_probe,
+	.remove = onyx_c69_stub_remove,
+	.driver = {
+		.name = "panel-onyx-c69-stub",
+		.of_match_table = onyx_c69_stub_of_match,
+	},
+};
+module_mipi_dsi_driver(onyx_c69_stub_driver);
+
+MODULE_DESCRIPTION("Onyx Boox C69HD (MXO4300) stub DSI video-mode panel");
+MODULE_LICENSE("GPL");

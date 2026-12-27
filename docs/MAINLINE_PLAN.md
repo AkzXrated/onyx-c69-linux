@@ -31,9 +31,9 @@ The Onyx Boox `C69_M_STAR` runs on Qualcomm `QCS2290` / Scuba IoT (`qcm2290` / `
 5. **Power & charging safety — Open**
    - `qpnp-smblite` and `qpnp-qg-lite` are **not** in-tree in mainline `v6.19.14` (`/sys/class/power_supply` is empty).
    - Investigate `pm2250` SPMI charger/VADC monitoring and charge-disable control before running unattended on continuous wall power.
-6. **Display (Track 2 integration) — Open**
-   - Re-enable `CONFIG_DRM` / `CONFIG_DRM_MSM` and bring up a stub `301×769 @ 90 Hz` DSI video-mode panel with `TPS6518x` HV rails **OFF** (`ENABLE=0x00`).
-   - Confirm `rgb_swap_grb` DSI byte/channel order and `TPS6518x` power-up/down register writes, then build a safe minimal `tps65185` regulator driver or userspace `i2c-dev` + DRM dumb-buffer controller with unconditional HV shutoff.
+6. **Display (Track 2 integration) — In progress (`v16`, `99.39%` HS TX working)**
+   - **Done:** `CONFIG_DRM_MSM=y` (`301×769 @ 90 Hz`), `qcom,dsi-rgb-swap-grb`, `qcom,dsi-stock-vid-timing-regs` (`99.39%` HS TX on both lanes), `DCS [3a 07] OK`, and `TPS6518x V3P3_EN (0x20)` eliminating vertical-line HV artifacts.
+   - **Open ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):** `2026-12-25` tests disproved "`CTRL` byte alone" and exposed `v16` boot-to-boot/state sensitivity (Boot `20:26` darkened even at all-zero `fb0`, while Boots `20:07` and `20:36` stayed clean with `DSI0_CTRL=0x133`) — focus on resolving `status=6` (`DLN0_ERR_CONTENTION_LP0` + `FIFO` bits `18`/`22`) and stock `phy-timings`/video pause parity before more pattern tweaks, then wrap into a minimal `tps65185` driver + waveform engine.
 7. **Target userspace: Internal eMMC (`mmcblk0`) — Planned (after Wi-Fi, power safety & display)**
    - Keep **RAM-only `fastboot boot` testing mandatory** until Wi-Fi, power safety, and display are verified.
    - Install **Alpine `aarch64`** / **Nura (formerly postmarketOS)** directly onto internal eMMC (`mmcblk0`, repurposing Android OS space such as `userdata` / `super` once validated) for fast `HS400` latency and clean single-OS operation.
@@ -41,8 +41,8 @@ The Onyx Boox `C69_M_STAR` runs on Qualcomm `QCS2290` / Scuba IoT (`qcm2290` / `
    - External MicroSD (`sdhci@4784000` / `mmc1`) remains available as optional secondary storage (e.g., backups/logs), not the primary rootfs target.
 
 ### Track 2 — E-Ink Display Reverse Engineering (Parallel, Offline)
-- `ebc_set_timing_buf_16bits_v1` / `v2` (`D[15:0]` + control bits `17..22`), `tps6518x_detect` (`0x10 = 0x66`), and `mxo_power_ctrl` (`~12.9 ms` reset) are recovered in [docs/EINK_RE.md](EINK_RE.md).
-- Remaining: verify `rgb_swap_grb` wire byte order, recover exact `onyx_epdc_powerup` / `TPS6518x` `ENABLE` + shutoff writes, and check `/onyxconfig/waveform/waveform.wbf` vs. the built-in `ES133TT3` fallback string across other `C69` batches.
+- `ebc_set_timing_buf_16bits_v1` / `v2` (`D[15:0]` + control bits `17..22`), `onyx_get_waveform_one_frame_segment_16bit` (`0x557c80..0x557e88` byte packing), `tps6518x` `V3P3_EN` sequence, `rgb_swap_grb`, and `mxo_power_ctrl` (`0x55e6d8`) are recovered in [docs/EINK_RE.md](EINK_RE.md) and [docs/DISPLAY_STATUS.md](DISPLAY_STATUS.md).
+- Remaining: verify clean solid fills on `v16` (`mode 1` vs `mode 4`), diagnose `status=6`, and check `/onyxconfig/waveform/waveform.wbf` vs. the built-in `ES133TT3` fallback string across other `C69` batches.
 
 ## Safety Rules
 - Always verify every image in RAM with `fastboot boot` before ever writing to `boot_b` or internal eMMC.

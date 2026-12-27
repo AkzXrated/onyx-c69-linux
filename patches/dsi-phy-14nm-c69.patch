@@ -1,0 +1,28 @@
+diff --git a/drivers/gpu/drm/msm/dsi/phy/dsi_phy_14nm.c b/drivers/gpu/drm/msm/dsi/phy/dsi_phy_14nm.c
+index a156c7e7c..437016958 100644
+--- a/drivers/gpu/drm/msm/dsi/phy/dsi_phy_14nm.c
++++ b/drivers/gpu/drm/msm/dsi/phy/dsi_phy_14nm.c
+@@ -957,6 +957,23 @@ static int dsi_14nm_phy_enable(struct msm_dsi_phy *phy,
+ 		return -EINVAL;
+ 	}
+ 
++	if (of_property_read_bool(phy->pdev->dev.of_node,
++				  "qcom,dsi-stock-phy-timings")) {
++		/* Match stock DTBO qcom,mdss-dsi-panel-phy-timings (0x2620090b 0x60204a0) */
++		timing->hs_exit = 0x26;
++		timing->hs_zero = 0x20;
++		timing->hs_prepare = 0x09;
++		timing->hs_trail = 0x0b;
++		timing->hs_rqst = 0x06;
++		timing->clk_zero = 0x1f;
++		timing->clk_prepare = 0x09;
++		timing->clk_trail = 0x0b;
++		timing->hs_rqst_ckln = 0x06;
++		timing->ta_go = 0x02;
++		timing->ta_sure = 0x00;
++		timing->ta_get = 0x04;
++	}
++
+ 	data = 0x1c;
+ 	if (phy->usecase != MSM_DSI_PHY_STANDALONE)
+ 		data |= DSI_14nm_PHY_CMN_LDO_CNTRL_VREG_CTRL(32);

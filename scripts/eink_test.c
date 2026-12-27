@@ -1,13 +1,23 @@
 /*
- * Safe first mainline E-Ink timing + HV test for Onyx Boox C69HD (C69_M_STAR)
+ * Safe mainline E-Ink timing + HV test for Onyx Boox C69HD (C69_M_STAR)
  *
  * Uses mainline /dev/fb0 (301x769 @ 32 bpp, stride 1280) + /dev/i2c-0 + /dev/gpiochip1.
  *
+ * Usage:
+ *   eink_test [--dry-run]                      (default; HV strictly OFF)
+ *   eink_test --zero    <frames> <mode>        (HV ON, all-zero fb0 control)
+ *   eink_test --nop     <frames> <mode>        (HV ON, CTRL skeleton + D=0x0000, no pause)
+ *   eink_test --live    <frames> <mode>        (DC-balanced 0x5555 -> HV-OFF pause -> 0xAAAA)
+ *   eink_test --short   <frames> <mode>        (DC-balanced 0x5555 -> 0xAAAA back-to-back, no pause)
+ *   eink_test --rev     <frames> <mode>        (DC-balanced 0xAAAA -> HV-OFF pause -> 0x5555)
+ *   eink_test --spatial <frames> <mode>        (3-band DC-balanced -> HV-OFF pause -> inverse)
+ *
  * SAFETY:
  *   - Default mode is --dry-run (HV rails GPIO 48 & GPIO 99 remain strictly LOW).
- *   - --live requires explicit opt-in, verifies pwrgood (GPIO 47) within 72 ms,
- *     sends strictly DC-balanced opposite-polarity frames, and unconditionally
- *     shuts down TPS6518x + MXO4300 via atexit() + SIGINT + SIGTERM.
+ *   - MXO4300 GPIOs (98, 28, 37, 39) are owned by panel-onyx-c69-stub; read-only I2C only.
+ *   - Inter-phase pauses drop TPS6518x to HV-OFF STANDBY instead of scanning 0x0000 under HV.
+ *   - Signal handlers only set a volatile sig_atomic_t flag; main loop shuts down cleanly
+ *     (atexit() remains as best-effort backup). Every power-up I2C/GPIO call is checked.
  */
 #include <errno.h>
 #include <fcntl.h>
@@ -24,14 +34,16 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
-/* Recovered ED060XH7 adjusted timing geometry (from live TWRP dmesg 1.294899) */
+#define EINK_TEST_REV   "2026-12-25-v3"
+
+/* Recovered ED060XH7 adjusted timing geometry (from live TWRP dmesg, timing_version=0) */
 #define LINE_TIME       301
 #define FRAME_LINES     769
 #define GDCLK_LOW       37    /* lbl(11) - lsl/2(8) + lsl*2(34) = 37 */
 #define H_LEFT          11    /* lbl */
 #define H_SYNC          17    /* lsl */
-#define H_RIGHT         17    /* lel adjusted down from 21 -> 17! */
-#define H_ACTIVE_PIX    256   /* ldl = 1024/4 = 256! (17 + 11 + 256 + 17 = 301) */
+#define H_RIGHT         17    /* lel adjusted down from 21 -> 17 */
+#define H_ACTIVE_PIX    256   /* ldl = 1024/4 = 256 (17 + 11 + 256 + 17 = 301) */
 #define V_UP            5     /* fbl */
 #define V_SYNC          2     /* fsl */
 #define V_ACTIVE        758   /* height */
@@ -46,10 +58,12 @@
 #define BIT_GDOE        0x00200000U
 #define BIT_SDLE        0x00400000U
 
-/* Global handles for unconditional emergency HV shutoff */
+/* Global handles for unconditional HV shutoff */
 static int g_i2c_fd = -1;
 static int g_tps_fd = -1;
+static int g_pg_fd = -1;
 static int g_hv_active = 0;
+static volatile sig_atomic_t g_stop_sig = 0;
 
 static int i2c_read_reg(int fd, uint8_t addr, uint8_t reg, uint8_t *val) {
     struct i2c_msg msgs[2] = {
@@ -121,18 +135,31 @@ static int get_line_val(int fd) {
     return (int)(lv.bits & 1);
 }
 
+static int tps_standby_off(void) {
+    int rc = 0;
+    if (g_tps_fd >= 0 && g_hv_active) {
+        /* vcom_ctrl=0, powerup=0, keep wakeup=1 for I2C standby write */
+        if (set_line_vals(g_tps_fd, 0b001, 0b111) < 0) {
+            perror("tps_standby_off: GPIO");
+            rc = -1;
+        }
+        if (g_i2c_fd >= 0 && i2c_write_reg(g_i2c_fd, 0x68, 0x01, 0x40) < 0) {
+            perror("tps_standby_off: I2C 0x40");
+            rc = -1;
+        }
+        usleep(30000);
+        if (g_i2c_fd >= 0 && i2c_write_reg(g_i2c_fd, 0x68, 0x01, 0x00) < 0) {
+            perror("tps_standby_off: I2C 0x00");
+            rc = -1;
+        }
+        g_hv_active = 0;
+    }
+    return rc;
+}
+
 static void emergency_shutdown(void) {
     if (g_tps_fd >= 0) {
-        if (g_hv_active) {
-            /* Match tps6518x_display_disable: vcom_ctrl=0, powerup=0, STANDBY -> OFF */
-            set_line_vals(g_tps_fd, 0b001, 0b111); /* keep wakeup=1 for I2C standby write */
-            if (g_i2c_fd >= 0)
-                i2c_write_reg(g_i2c_fd, 0x68, 0x01, 0x40);
-            usleep(30000);
-            if (g_i2c_fd >= 0)
-                i2c_write_reg(g_i2c_fd, 0x68, 0x01, 0x00);
-            g_hv_active = 0;
-        }
+        tps_standby_off();
         set_line_vals(g_tps_fd, 0b000, 0b111);
         close(g_tps_fd);
         g_tps_fd = -1;
@@ -140,63 +167,133 @@ static void emergency_shutdown(void) {
 }
 
 static void on_signal(int sig) {
-    (void)sig;
-    emergency_shutdown();
-    _exit(128 + sig);
+    g_stop_sig = sig;
 }
 
-/*
- * Build one 301x769 32-bit timing frame matching ebc_set_timing_buf_16bits_v1.
- * data_pattern: 16-bit value driven on D[15:0] during active source pixels
- *               (0x0000 = nop, 0x5555 = polarity A, 0xAAAA = polarity B).
- */
+static int tps_hv_enable(int print_regs) {
+    uint8_t pg_reg = 0, en = 0;
+    if (i2c_write_reg(g_i2c_fd, 0x68, 0x03, 0xa4) < 0 ||
+        i2c_write_reg(g_i2c_fd, 0x68, 0x09, 0xe1) < 0 ||
+        i2c_write_reg(g_i2c_fd, 0x68, 0x0a, 0x00) < 0 ||
+        i2c_write_reg(g_i2c_fd, 0x68, 0x0b, 0x1e) < 0 ||
+        i2c_write_reg(g_i2c_fd, 0x68, 0x0c, 0x00) < 0) {
+        perror("TPS6518x sequence init write");
+        return -1;
+    }
+
+    g_hv_active = 1;
+    if (i2c_write_reg(g_i2c_fd, 0x68, 0x01, 0x20) < 0) { /* V3P3_EN (3.3V logic) */
+        perror("TPS6518x V3P3_EN write");
+        return -1;
+    }
+    usleep(5000);
+    if (set_line_vals(g_tps_fd, 0b101, 0b111) < 0) {     /* wakeup=1, vcom=0, powerup=1 */
+        perror("TPS6518x powerup GPIO");
+        return -1;
+    }
+    usleep(2000);
+    if (i2c_write_reg(g_i2c_fd, 0x68, 0x01, 0x3f) < 0) { /* V3P3_EN | VCOM_EN | HV */
+        perror("TPS6518x 0x3f write");
+        return -1;
+    }
+    usleep(2000);
+    if (i2c_write_reg(g_i2c_fd, 0x68, 0x01, 0xbf) < 0) { /* ACTIVE | V3P3_EN | VCOM_EN | HV */
+        perror("TPS6518x 0xbf write");
+        return -1;
+    }
+
+    int pg_ok = 0;
+    for (int i = 0; i < 72; i++) {
+        if (g_stop_sig)
+            return -1;
+        if (i2c_read_reg(g_i2c_fd, 0x68, 0x0f, &pg_reg) < 0) {
+            perror("TPS6518x pwrgood read");
+            return -1;
+        }
+        int pg_pin = get_line_val(g_pg_fd);
+        if (pg_pin == 1 || pg_reg == 0xfa) {
+            pg_ok = 1;
+            if (print_regs)
+                printf("pwrgood OK at %d ms! (gpio=%d, reg0x0f=0x%02x)\n", i, pg_pin, pg_reg);
+            break;
+        }
+        usleep(1000);
+    }
+    if (!pg_ok && pg_reg != 0xfa) {
+        fprintf(stderr, "pwrgood failed (reg0x0f=0x%02x) — shutting down HV!\n", pg_reg);
+        return -1;
+    }
+
+    if (set_line_vals(g_tps_fd, 0b111, 0b111) < 0) { /* VCOM_CTRL=1 */
+        perror("TPS6518x VCOM GPIO");
+        return -1;
+    }
+    usleep(5000);
+    if (print_regs) {
+        if (i2c_read_reg(g_i2c_fd, 0x68, 0x01, &en) >= 0 &&
+            i2c_read_reg(g_i2c_fd, 0x68, 0x0f, &pg_reg) >= 0)
+            printf("TPS6518x active: reg0x01=0x%02x reg0x0f=0x%02x\n", en, pg_reg);
+        printf("TPS6518x regs 0x00..0x10 after GPIO48=1:");
+        for (uint8_t r = 0; r <= 0x10; r++) {
+            uint8_t rv = 0;
+            if (i2c_read_reg(g_i2c_fd, 0x68, r, &rv) >= 0)
+                printf(" %02x=%02x", r, rv);
+        }
+        printf("\n");
+    }
+    return 0;
+}
+
 static uint32_t swizzle_pixel(uint32_t v, int mode) {
     uint32_t b0 = (v >> 0)  & 0xFFU;
     uint32_t b1 = (v >> 8)  & 0xFFU;
     uint32_t b2 = (v >> 16) & 0xFFU;
     switch (mode) {
-    case 1:  /* R<->B: XR24->AB24 exact match to stock 0x55b3c8 (0x34324241) */
+    case 1:  /* R<->B: XR24->AB24 exact match to stock ABGR8888 + SWAP_GRB -> wire (b1, b0, b2) */
         return (b2 << 0) | (b1 << 8) | (b0 << 16);
-    case 2:  /* (b1, b2, b0) */
+    case 2:  /* (b1, b2, b0) -> wire (b2, b0, b1) */
         return (b1 << 0) | (b2 << 8) | (b0 << 16);
-    case 3:  /* R<->G: (b0, b2, b1) */
+    case 3:  /* R<->G: (b0, b2, b1) -> wire (b2, b1, b0) */
         return (b0 << 0) | (b2 << 8) | (b1 << 16);
-    case 4:  /* (b2, b0, b1) */
+    case 4:  /* (b2, b0, b1) -> wire (b0, b1, b2) */
         return (b2 << 0) | (b0 << 8) | (b1 << 16);
-    case 5:  /* (b1, b0, b2) */
+    case 5:  /* (b1, b0, b2) -> wire (b0, b2, b1) */
         return (b1 << 0) | (b0 << 8) | (b2 << 16);
-    default: /* raw v */
+    default: /* raw v -> wire (b1, b2, b0) */
         return v;
     }
 }
 
-static void fill_timing_frame(uint32_t *fb, uint32_t stride_u32, uint16_t data_pattern, int stripes, int mode) {
-    /*
-     * BIT-EXACT ED060XH7 16-bit timing waveform from ebc_set_timing_buf_16bits_v1
-     * (0x550e60..0x551660, adjusted timings lsl=17 lbl=11 lel=17 ldl=256 fsl=2 fbl=5 fel=4):
-     *   - GDCLK (0x020000): HIGH for y in [0, 764], x in [37, 300]; LOW on x in [0, 36] & y in [765, 768]
-     *   - GDSP  (0x040000): HIGH everywhere except LOW for linear [771, 1372] (y=2 x=169 .. y=4 x=168)
-     *   - GDOE  (0x200000): HIGH for y in [2, 764], x in [0, 300] (pos=602, num=229663)
-     *   - SDOE  (0x100000): HIGH for y in [2, 764], x in [0, 300] (pos=602, num=229663)
-     *   - SDLE  (0x400000): HIGH for y in [7, 764], x in [9, 19] (width 11)
-     *   - SDSP  (0x080000): LOW  for y in [7, 764], x in [37, 292] (width 256, aligned to GDCLK=37!)
-     *   - DATA  (0x00FFFF): active source words on y in [7, 764], x in [37, 292]
-     */
+/*
+ * BIT-EXACT ED060XH7 16-bit timing waveform matching ebc_set_timing_buf_16bits_v1
+ * (0x550e60..0x551660) and pixel packer (0x557c80..0x557e88).
+ */
+static void fill_timing_frame(uint32_t *fb, uint32_t stride_u32, uint16_t data_pattern,
+                              int stripes, int spatial, int rev, int mode, uint32_t ctl_mask) {
     const uint32_t hsync_half = H_SYNC / 2;               /* 8 */
     const uint32_t sdle_start = H_SYNC - hsync_half;      /* 9 */
     const uint32_t sdle_end   = sdle_start + H_LEFT;      /* 20 (x=9..19) */
-    const uint32_t data_start = GDCLK_LOW;                /* 37 (aligned to GDCLK rising edge!) */
-    const uint32_t data_end   = data_start + H_ACTIVE_PIX;/* 293 (x=37..292, width 256!) */
+    const uint32_t data_start = GDCLK_LOW;                /* 37 */
+    const uint32_t data_end   = data_start + H_ACTIVE_PIX;/* 293 (x=37..292, width 256) */
     const uint32_t gdsp_lo_s  = 169 + V_SYNC * LINE_TIME; /* 771 */
-    const uint32_t gdsp_lo_e  = gdsp_lo_s + V_SYNC * LINE_TIME; /* 1373 (exclusive) */
+    const uint32_t gdsp_lo_e  = gdsp_lo_s + V_SYNC * LINE_TIME; /* 1373 */
 
     for (uint32_t y = 0; y < FRAME_LINES; y++) {
         uint32_t *row = fb + y * stride_u32;
         int in_oe = (y >= V_SYNC && y < (V_SYNC + V_UP + V_ACTIVE));
         int in_vactive = (y >= (V_SYNC + V_UP) && y < (V_SYNC + V_UP + V_ACTIVE));
         uint16_t row_pat = data_pattern;
-        if (stripes && ((y / 64) & 1))
+
+        if (spatial) {
+            if (y <= 250)
+                row_pat = rev ? 0xAAAA : 0x5555;
+            else if (y <= 500)
+                row_pat = 0x0000;
+            else
+                row_pat = rev ? 0x5555 : 0xAAAA;
+        } else if (stripes && ((y / 64) & 1)) {
             row_pat = (uint16_t)(~data_pattern);
+        }
 
         for (uint32_t x = 0; x < LINE_TIME; x++) {
             uint32_t v = 0;
@@ -204,48 +301,71 @@ static void fill_timing_frame(uint32_t *fb, uint32_t stride_u32, uint16_t data_p
 
             if (y < (V_SYNC + V_UP + V_ACTIVE) && x >= GDCLK_LOW)
                 v |= BIT_GDCLK;
-
             if (!(lin >= gdsp_lo_s && lin < gdsp_lo_e))
                 v |= BIT_GDSP;
-
             if (in_oe)
                 v |= BIT_GDOE | BIT_SDOE;
-
             if (in_vactive && x >= sdle_start && x < sdle_end)
                 v |= BIT_SDLE;
-
-            if (in_vactive && x >= data_start && x < data_end) {
+            if (in_vactive && x >= data_start && x < data_end)
                 v |= (uint32_t)(row_pat & BIT_DATA_MASK);
-                /* SDSP (SPH) LOW during active source shift [37, 292] */
-            } else {
+            else
                 v |= BIT_SDSP;
-            }
 
+            v &= (BIT_DATA_MASK | ctl_mask);
             row[x] = swizzle_pixel(v, mode);
         }
     }
 }
 
+static void push_fb(int fb_fd, uint32_t *fb, size_t len, struct fb_var_screeninfo *vinfo) {
+    msync(fb, len, MS_SYNC);
+    ioctl(fb_fd, FBIOPAN_DISPLAY, vinfo);
+}
+
+static int hold_frames(int count, useconds_t frame_us) {
+    for (int i = 0; i < count; i++) {
+        if (g_stop_sig)
+            return -1;
+        usleep(frame_us);
+    }
+    return 0;
+}
+
+static void sleep_ms_check(int ms) {
+    for (int i = 0; i < ms && !g_stop_sig; i += 10)
+        usleep(10000);
+}
+
 int main(int argc, char **argv) {
-    int live = (argc > 1 && strcmp(argv[1], "--live") == 0);
-    int zero = (argc > 1 && strcmp(argv[1], "--zero") == 0);
-    if (zero) live = 1;
-    int frames = 6; /* per polarity phase -> total 2 * frames (strictly DC-balanced) */
-    int mode = 1;   /* default 1 = R<->B exact match to stock ABGR8888 + SWAP_GRB! */
-    if (argc > 2)
-        frames = atoi(argv[2]);
-    if (argc > 3)
-        mode = atoi(argv[3]);
-    if (frames < 1 || frames > 25)
-        frames = 6;
+    const char *cmd = (argc > 1) ? argv[1] : "--dry-run";
+    int zero = (strcmp(cmd, "--zero") == 0);
+    int nop = (strcmp(cmd, "--nop") == 0);
+    int short_mode = (strcmp(cmd, "--short") == 0);
+    int spatial = (strcmp(cmd, "--spatial") == 0);
+    int rev = (strcmp(cmd, "--rev") == 0);
+    int live = zero || nop || short_mode || spatial || rev || (strcmp(cmd, "--live") == 0);
+    int max_frames = (zero || nop || spatial) ? 400 : 25;
+    int frames = (argc > 2) ? atoi(argv[2]) : 15;
+    int mode = (argc > 3) ? atoi(argv[3]) : 1; /* default 1 = exact stock AB24 + SWAP_GRB */
+    uint32_t ctl_mask = (argc > 4) ? (uint32_t)strtoul(argv[4], NULL, 0) : 0x007E0000U;
 
+    if (frames < 1 || frames > max_frames) {
+        fprintf(stderr, "Clamping frames %d -> %d (range 1..%d for %s)\n",
+                frames, (frames < 1 ? 1 : max_frames), max_frames, cmd);
+        frames = (frames < 1) ? 1 : max_frames;
+    }
+
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = on_signal;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGINT, &sa, NULL);
+    sigaction(SIGTERM, &sa, NULL);
     atexit(emergency_shutdown);
-    signal(SIGINT, on_signal);
-    signal(SIGTERM, on_signal);
 
-    printf("Mode: %s | DC-balanced frames/phase: %d | swizzle=%d\n",
-           zero ? "ZERO-CONTROL (HV ON, fb0 all zeros!)" : (live ? "LIVE (HV ENABLED!)" : "DRY-RUN (HV strictly OFF)"),
-           frames, mode);
+    printf("eink_test rev=%s | mode=%s | frames=%d | swizzle=%d | ctl_mask=0x%06x\n",
+           EINK_TEST_REV, cmd, frames, mode, ctl_mask);
 
     int fb_fd = open("/dev/fb0", O_RDWR);
     if (fb_fd < 0) { perror("/dev/fb0"); return 1; }
@@ -279,25 +399,25 @@ int main(int argc, char **argv) {
     const uint32_t tps_pins[3] = {46, 48, 99};
     g_tps_fd = req_output_group(chip_fd, tps_pins, 0b001, 3, "c69-eink-tps");
     if (g_tps_fd < 0) return 1;
-    int pg_fd = req_input_line(chip_fd, 47, "c69-eink-pg");
-    if (pg_fd < 0) return 1;
+    g_pg_fd = req_input_line(chip_fd, 47, "c69-eink-pg");
+    if (g_pg_fd < 0) return 1;
     usleep(10000);
 
-    uint8_t rev = 0, vcom1 = 0, en = 0, pg_reg = 0;
-    if (i2c_read_reg(g_i2c_fd, 0x68, 0x10, &rev) < 0 ||
+    uint8_t rev_id = 0, vcom1 = 0, en = 0;
+    if (i2c_read_reg(g_i2c_fd, 0x68, 0x10, &rev_id) < 0 ||
         i2c_read_reg(g_i2c_fd, 0x68, 0x03, &vcom1) < 0 ||
         i2c_read_reg(g_i2c_fd, 0x68, 0x01, &en) < 0) {
         perror("TPS6518x I2C read");
         return 1;
     }
     printf("TPS6518x: revId=0x%02x vcom1=0x%02x (%u) enable=0x%02x pg_gpio=%d\n",
-           rev, vcom1, vcom1, en, get_line_val(pg_fd));
-    if (rev != 0x66) {
+           rev_id, vcom1, vcom1, en, get_line_val(g_pg_fd));
+    if (rev_id != 0x66) {
         fprintf(stderr, "Unexpected TPS6518x revId (expect 0x66), aborting!\n");
         return 1;
     }
 
-    /* Step 2: MXO4300 GPIOs (98, 28, 37, 39) are owned by panel-onyx-c69-stub; read-only I2C check only */
+    /* Step 2: Read-only MXO4300 I2C check (GPIOs 98, 28, 37, 39 owned by kernel panel driver) */
     const uint8_t cmd_id[4] = {0xE0, 0x00, 0x00, 0x00};
     uint8_t id[4] = {0};
     if (i2c_cmd_read(g_i2c_fd, 0x40, cmd_id, 4, id, 4) < 0) {
@@ -307,7 +427,6 @@ int main(int argc, char **argv) {
     printf("MXO4300: chip_id=0x%02x%02x%02x%02x (expect 0x43402b41)\n",
            id[3], id[2], id[1], id[0]);
 
-    /* Read Lattice MachXO3 Status Register (0x3C 0x00 0x00 0x00 -> 4 bytes, read-only!) */
     const uint8_t cmd_st[4] = {0x3C, 0x00, 0x00, 0x00};
     uint8_t st[4] = {0};
     if (i2c_cmd_read(g_i2c_fd, 0x40, cmd_st, 4, st, 4) >= 0) {
@@ -320,109 +439,103 @@ int main(int argc, char **argv) {
         perror("MXO4300 READ_STATUS(0x3C)");
     }
 
-    /* Pre-fill neutral NOP timing frame (or all-zero for control test) */
     if (zero)
         memset(fb, 0, finfo.smem_len);
     else
-        fill_timing_frame(fb, stride_u32, 0x0000, 0, mode);
+        fill_timing_frame(fb, stride_u32, 0x0000, 0, 0, 0, mode, ctl_mask);
+    push_fb(fb_fd, fb, finfo.smem_len, &vinfo);
 
     if (!live) {
         printf("Dry-run: writing test pattern to /dev/fb0 with HV OFF...\n");
-        fill_timing_frame(fb, stride_u32, 0x5555, 1, mode);
+        fill_timing_frame(fb, stride_u32, 0x5555, 1, 0, 0, mode, ctl_mask);
+        push_fb(fb_fd, fb, finfo.smem_len, &vinfo);
         usleep(50000);
-        fill_timing_frame(fb, stride_u32, 0x0000, 0, mode);
+        fill_timing_frame(fb, stride_u32, 0x0000, 0, 0, 0, mode, ctl_mask);
+        push_fb(fb_fd, fb, finfo.smem_len, &vinfo);
         printf("Dry-run OK! HV rails were never enabled.\n");
-        close(pg_fd);
+        close(g_pg_fd);
         munmap(fb, finfo.smem_len);
         close(fb_fd);
         close(chip_fd);
         return 0;
     }
 
-    /* LIVE path: match tps6518x_display_enable (0x5e99f0) */
-    i2c_write_reg(g_i2c_fd, 0x68, 0x03, 0xa4); /* VCOM = 164 (-1.64V) */
-    i2c_write_reg(g_i2c_fd, 0x68, 0x09, 0xe1); /* UPSEQ0 */
-    i2c_write_reg(g_i2c_fd, 0x68, 0x0a, 0x00); /* UPSEQ1 */
-    i2c_write_reg(g_i2c_fd, 0x68, 0x0b, 0x1e); /* DWNSEQ0 */
-    i2c_write_reg(g_i2c_fd, 0x68, 0x0c, 0x00); /* DWNSEQ1 */
+    const useconds_t frame_us = 11200; /* ~90 Hz */
+    int rc = 0;
 
     printf("Enabling TPS6518x V3P3_EN (0x20, 5ms) -> GPIO 99=1 -> 0x3f -> 0xbf...\n");
-    g_hv_active = 1;
-    i2c_write_reg(g_i2c_fd, 0x68, 0x01, 0x20); /* V3P3_EN (3.3V glass logic supply) */
-    usleep(5000);
-    set_line_vals(g_tps_fd, 0b101, 0b111);     /* wakeup=1, vcom_ctrl=0, powerup=1 */
-    usleep(2000);
-    i2c_write_reg(g_i2c_fd, 0x68, 0x01, 0x3f); /* V3P3_EN | VCOM_EN | HV rails */
-    usleep(2000);
-    i2c_write_reg(g_i2c_fd, 0x68, 0x01, 0xbf); /* ACTIVE | V3P3_EN | VCOM_EN | HV */
-
-    int pg_ok = 0;
-    for (int i = 0; i < 72; i++) {
-        i2c_read_reg(g_i2c_fd, 0x68, 0x0f, &pg_reg);
-        if (get_line_val(pg_fd) == 1 || pg_reg == 0xfa) {
-            pg_ok = 1;
-            printf("pwrgood OK at %d ms! (gpio=%d, reg0x0f=0x%02x)\n", i, get_line_val(pg_fd), pg_reg);
-            break;
-        }
-        usleep(1000);
-    }
-    i2c_read_reg(g_i2c_fd, 0x68, 0x0f, &pg_reg);
-    i2c_read_reg(g_i2c_fd, 0x68, 0x01, &en);
-    printf("TPS6518x after enable: reg0x01=0x%02x reg0x0f=0x%02x pg_gpio=%d\n", en, pg_reg, pg_ok);
-    if (!pg_ok && pg_reg != 0xfa) {
-        fprintf(stderr, "pwrgood failed — shutting down HV immediately!\n");
-        emergency_shutdown();
-        return 1;
+    if (tps_hv_enable(1) < 0) {
+        rc = 1;
+        goto out;
     }
 
-    /* Enable VCOM (GPIO 48 = 1) */
-    set_line_vals(g_tps_fd, 0b111, 0b111);
-    usleep(5000);
-    printf("TPS6518x regs 0x00..0x10 after GPIO48=1:");
-    for (uint8_t r = 0; r <= 0x10; r++) {
-        uint8_t rv = 0;
-        if (i2c_read_reg(g_i2c_fd, 0x68, r, &rv) >= 0) printf(" %02x=%02x", r, rv);
-    }
-    printf("\n");
-
-    const useconds_t frame_us = 11200; /* ~90 Hz */
     if (zero) {
-        printf("ZERO-CONTROL: holding all-zero fb0 for %d frames...\n", frames);
+        printf("ZERO-CONTROL: all-zero fb0 for %d frames (~%.2f s)...\n", frames, frames * 0.0112);
         memset(fb, 0, finfo.smem_len);
-        ioctl(fb_fd, FBIOPAN_DISPLAY, &vinfo);
-        for (int i = 0; i < frames; i++)
-            usleep(frame_us);
+        push_fb(fb_fd, fb, finfo.smem_len, &vinfo);
+        if (hold_frames(frames, frame_us) < 0) rc = 128 + g_stop_sig;
+    } else if (nop) {
+        printf("NOP-CONTROL: CTRL skeleton + D[15:0]=0x0000 for %d frames (~%.2f s, swizzle=%d)...\n",
+               frames, frames * 0.0112, mode);
+        fill_timing_frame(fb, stride_u32, 0x0000, 0, 0, 0, mode, ctl_mask);
+        push_fb(fb_fd, fb, finfo.smem_len, &vinfo);
+        if (hold_frames(frames, frame_us) < 0) rc = 128 + g_stop_sig;
     } else {
-        /* Strictly DC-balanced refresh with 3000ms neutral pause so each phase is easy to observe */
-        printf("Driving Phase A (0x5555 solid, %d frames, swizzle=%d)...\n", frames, mode);
-        fill_timing_frame(fb, stride_u32, 0x5555, 0, mode);
-        ioctl(fb_fd, FBIOPAN_DISPLAY, &vinfo);
-        for (int i = 0; i < frames; i++)
-            usleep(frame_us);
+        uint16_t pat_a = rev ? 0xAAAA : 0x5555;
+        uint16_t pat_b = rev ? 0x5555 : 0xAAAA;
 
-        printf("Neutral pause (3000 ms)...\n");
-        fill_timing_frame(fb, stride_u32, 0x0000, 0, mode);
-        ioctl(fb_fd, FBIOPAN_DISPLAY, &vinfo);
-        usleep(3000000);
+        printf("Phase A (%s, %d frames, swizzle=%d)...\n",
+               spatial ? (rev ? "spatial-rev" : "spatial") : (rev ? "0xAAAA" : "0x5555"),
+               frames, mode);
+        fill_timing_frame(fb, stride_u32, pat_a, 0, spatial, rev, mode, ctl_mask);
+        push_fb(fb_fd, fb, finfo.smem_len, &vinfo);
+        if (hold_frames(frames, frame_us) < 0) {
+            rc = 128 + g_stop_sig;
+            goto out;
+        }
 
-        printf("Driving Phase B (0xAAAA inverse solid, %d frames, swizzle=%d)...\n", frames, mode);
-        fill_timing_frame(fb, stride_u32, 0xAAAA, 0, mode);
-        ioctl(fb_fd, FBIOPAN_DISPLAY, &vinfo);
-        for (int i = 0; i < frames; i++)
-            usleep(frame_us);
+        if (!short_mode) {
+            /* Drop HV OFF cleanly during observation pause (no 270 active 0x0000 scans!) */
+            memset(fb, 0, finfo.smem_len);
+            push_fb(fb_fd, fb, finfo.smem_len, &vinfo);
+            printf("HV-OFF standby pause (2500 ms so Phase A stays latched for inspection)...\n");
+            if (tps_standby_off() < 0) {
+                rc = 1;
+                goto out;
+            }
+            sleep_ms_check(2500);
+            if (g_stop_sig) {
+                rc = 128 + g_stop_sig;
+                goto out;
+            }
+            if (tps_hv_enable(0) < 0) {
+                rc = 1;
+                goto out;
+            }
+        }
 
-        /* Neutral NOP frames before shutoff */
-        fill_timing_frame(fb, stride_u32, 0x0000, 0, mode);
-        ioctl(fb_fd, FBIOPAN_DISPLAY, &vinfo);
-        usleep(frame_us * 2);
+        printf("Phase B (%s, %d frames, swizzle=%d)...\n",
+               spatial ? (rev ? "spatial-inv-rev" : "spatial-inv") : (rev ? "0x5555" : "0xAAAA"),
+               frames, mode);
+        fill_timing_frame(fb, stride_u32, pat_b, 0, spatial, !rev, mode, ctl_mask);
+        push_fb(fb_fd, fb, finfo.smem_len, &vinfo);
+        if (hold_frames(frames, frame_us) < 0) {
+            rc = 128 + g_stop_sig;
+            goto out;
+        }
+
+        /* Leave fb0 zeroed right before shutoff */
+        memset(fb, 0, finfo.smem_len);
+        push_fb(fb_fd, fb, finfo.smem_len, &vinfo);
     }
 
+out:
     printf("Shutting down HV rails...\n");
     emergency_shutdown();
-    close(pg_fd);
+    if (g_pg_fd >= 0) { close(g_pg_fd); g_pg_fd = -1; }
     munmap(fb, finfo.smem_len);
     close(fb_fd);
     close(chip_fd);
-    printf("Done — clean shutoff complete!\n");
-    return 0;
+    printf("Done (rc=%d)\n", rc);
+    return rc;
 }

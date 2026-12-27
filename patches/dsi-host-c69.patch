@@ -1,0 +1,75 @@
+diff --git a/drivers/gpu/drm/msm/dsi/dsi_host.c b/drivers/gpu/drm/msm/dsi/dsi_host.c
+index db6da9937..a449ec1b3 100644
+--- a/drivers/gpu/drm/msm/dsi/dsi_host.c
++++ b/drivers/gpu/drm/msm/dsi/dsi_host.c
+@@ -810,9 +810,12 @@ static void dsi_ctrl_enable(struct msm_dsi_host *msm_host,
+ 			data |= DSI_VID_CFG0_HSA_POWER_STOP;
+ 		/* Always set low power stop mode for BLLP
+ 		 * to let command engine send packets
++		 * (except when DT disables it for tight blanking / FPGA links)
+ 		 */
+-		data |= DSI_VID_CFG0_EOF_BLLP_POWER_STOP |
+-			DSI_VID_CFG0_BLLP_POWER_STOP;
++		if (!of_property_read_bool(msm_host->pdev->dev.of_node,
++					   "qcom,dsi-no-bllp-power-stop"))
++			data |= DSI_VID_CFG0_EOF_BLLP_POWER_STOP |
++				DSI_VID_CFG0_BLLP_POWER_STOP;
+ 		data |= DSI_VID_CFG0_TRAFFIC_MODE(dsi_get_traffic_mode(flags));
+ 		data |= DSI_VID_CFG0_DST_FORMAT(dsi_get_vid_fmt(mipi_fmt));
+ 		data |= DSI_VID_CFG0_VIRT_CHANNEL(msm_host->channel);
+@@ -820,9 +823,13 @@ static void dsi_ctrl_enable(struct msm_dsi_host *msm_host,
+ 			data |= DSI_VID_CFG0_DATABUS_WIDEN;
+ 		dsi_write(msm_host, REG_DSI_VID_CFG0, data);
+ 
+-		/* Do not swap RGB colors */
+-		data = DSI_VID_CFG1_RGB_SWAP(SWAP_RGB);
+-		dsi_write(msm_host, REG_DSI_VID_CFG1, 0);
++		/* Match DT rgb_swap_grb (e.g. Onyx C69HD MXO4300 FPGA link) */
++		if (of_property_read_bool(msm_host->pdev->dev.of_node,
++					  "qcom,dsi-rgb-swap-grb"))
++			data = DSI_VID_CFG1_RGB_SWAP(SWAP_GRB);
++		else
++			data = DSI_VID_CFG1_RGB_SWAP(SWAP_RGB);
++		dsi_write(msm_host, REG_DSI_VID_CFG1, data);
+ 	} else {
+ 		/* Do not swap RGB colors */
+ 		data = DSI_CMD_CFG0_RGB_SWAP(SWAP_RGB);
+@@ -864,9 +871,18 @@ static void dsi_ctrl_enable(struct msm_dsi_host *msm_host,
+ 		data |= DSI_TRIG_CTRL_BLOCK_DMA_WITHIN_FRAME;
+ 	dsi_write(msm_host, REG_DSI_TRIG_CTRL, data);
+ 
+-	data = DSI_CLKOUT_TIMING_CTRL_T_CLK_POST(phy_shared_timings->clk_post) |
+-		DSI_CLKOUT_TIMING_CTRL_T_CLK_PRE(phy_shared_timings->clk_pre);
+-	dsi_write(msm_host, REG_DSI_CLKOUT_TIMING_CTRL, data);
++	{
++		u32 clk_post = phy_shared_timings->clk_post;
++		u32 clk_pre = phy_shared_timings->clk_pre;
++
++		of_property_read_u32(msm_host->pdev->dev.of_node,
++				     "qcom,dsi-t-clk-post", &clk_post);
++		of_property_read_u32(msm_host->pdev->dev.of_node,
++				     "qcom,dsi-t-clk-pre", &clk_pre);
++		data = DSI_CLKOUT_TIMING_CTRL_T_CLK_POST(clk_post) |
++			DSI_CLKOUT_TIMING_CTRL_T_CLK_PRE(clk_pre);
++		dsi_write(msm_host, REG_DSI_CLKOUT_TIMING_CTRL, data);
++	}
+ 
+ 	if ((cfg_hnd->major == MSM_DSI_VER_MAJOR_6G) &&
+ 	    (cfg_hnd->minor > MSM_DSI_6G_VER_MINOR_V1_0) &&
+@@ -906,6 +922,16 @@ static void dsi_ctrl_enable(struct msm_dsi_host *msm_host,
+ 
+ 	data |= DSI_CTRL_ENABLE;
+ 
++	/* Match stock QCM2290 dsi_ctrl_hw_cmn_set_video_timing (0xd6d5d8..0xd6d608)
++	 * AFTER dsi_sw_reset() so the reset does not wipe them! */
++	if ((flags & MIPI_DSI_MODE_VIDEO) &&
++	    of_property_read_bool(msm_host->pdev->dev.of_node,
++				  "qcom,dsi-stock-vid-timing-regs")) {
++		dsi_write(msm_host, REG_DSI_HS_TIMER_CTRL, 0x0003fd08);
++		dsi_write(msm_host, 0x000a0, 0x00010100);
++		dsi_write(msm_host, 0x001e0, 0x00000001);
++	}
++
+ 	dsi_write(msm_host, REG_DSI_CTRL, data);
+ 
+ 	if (msm_host->cphy_mode)

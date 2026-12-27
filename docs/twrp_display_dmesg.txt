@@ -1,0 +1,363 @@
+# Sanitized display/EPDC/DSI/PMIC/FPGA excerpt from stock TWRP 11 dmesg (C69_M_STAR)
+# Unrelated lines (e.g. F2FS, audit, USB) omitted; first mxo/pll/tps/dsi probe through powerdown.
+
+[    0.133828] mxo_driver_init(): enter!
+... (omitted non-display lines 356..391) ...
+[    0.224076] mdss_pll_probe: MDSS pll label = MDSS DSI 0 PLL
+[    0.224086] mdss_pll_probe: mdss_pll_probe: label=MDSS DSI 0 PLL PLL SSC enabled
+[    0.224286] mdss_pll 5e94400.qcom,mdss_dsi0_pll: Linked as a consumer to regulator.9
+[    0.225622] dsi_pll_clock_register_14nm: Registered DSI PLL ndx=0 clocks successfully
+... (omitted non-display lines 396..523) ...
+[    0.813704] mxo 0-0040: read timing_index dts fail!
+[    0.813799] mxo 0-0040: 0-0040 supply panelvdd not found, using dummy regulator
+[    0.813828] mxo 0-0040: Linked as a consumer to regulator.0
+[    0.813837] mxo_parse_dt(): OK enable panelvdd
+[    0.813843] mxo_parse_dt(): OK disable panelvdd
+[    0.813885] mxo 0-0040: Linked as a consumer to regulator.37
+[    0.813892] mxo_parse_dt(): set vdd1v8 1800000 uV!
+[    0.813939] mxo 0-0040: Linked as a consumer to regulator.35
+[    0.813948] mxo_parse_dt(): set vddi2c 1800000 uV!
+[    0.813972] mxo 0-0040: 0-0040 supply vsys not found, using dummy regulator
+[    0.814007] mxo 0-0040: Linked as a consumer to regulator.36
+[    0.814014] mxo_parse_dt(): set vdd3v 3000000 uV!
+[    0.814040] mxo 0-0040: 0-0040 supply vdd1v2 not found, using dummy regulator
+[    0.814131] mxo 0-0040: invalid gpio_program_init.gpio: -2. may be not need.
+[    0.814142] mxo 0-0040: invalid gpio_program_done.gpio: -2. may be not need.
+[    0.868161] mxo_parse_dt(): fw-product-id[0x81] force_upgrade_fw[N] disable_upgrade_fw[N] enable_verity_fw[N] disable_core_voltage[Y].
+[    0.868170] mxo_parse_dt(): timing_index[0] gpio_power_3v_en[-2], gpio_power_2v5_en[-2], gpio_power_1v2_io_en[-2], gpio_power_1v2_core_en[1251]. 
+[    0.868176] mxo_parse_dt(): gpio_reset[1192], gpio_standby[1190], gpio_program_enable[1181], gpio_program_init[-2], gpio_program_done[-2].
+[    0.872309] mxo_power_ctrl(): active 0 0 0 0 0!
+[    0.931812] mxo_probe(): chip mxo4300 detected!
+[    0.932207] mxo_probe(): chip_id[0x43402b41]. usercode version_id[0x16] product_id[0x81] vendor_id[0x98] reserved[0x8].
+[    0.932229] mxo_generate_firmware_filename: fw Filename[mxo/mxo4300_nvcm_81.ied].
+[    0.932235] mxo_upgrade_firmware_from_builtin: upgrade builtin firmware[mxo/mxo4300_nvcm_81.ied]
+[    0.932262] mxo_parse_firmware_builtin(): fw_user_code version_id[0x16] product_id[0x81] vendor_id[0x98] reserved[0x8].
+... (omitted non-display lines 548..548) ...
+[    0.932316] mxo_parse_firmware_builtin(): parse flash config fw bin. file len[103617] config len[24776] tag len[78840] page_num[1378].
+... (omitted non-display lines 550..551) ...
+[    0.932495] register_ebc_transiver_ops(): OK!
+[    0.932500] mxo_probe(): OK!
+[    0.932879] tps6518x_probe(): enter!
+[    0.932940] tps6518x 0-0068: Linked as a consumer to regulator.36
+[    0.932978] tps6518x 0-0068: Linked as a consumer to regulator.35
+[    1.160554] i2c i2c-0: tps6518x_detect(): TPS6518x PMIC revId=0x66
+[    1.160812] tps6518x-pmic tps6518x-pmic: pwr_seq0 225, pwr_seq1 48, pwr_seq2 51,upseq0 225, upseq1 0, dwnseq0 30, dwnseq1 0
+[    1.160819] tps6518x-pmic tps6518x-pmic: max_wait 24, delay_3v3_highv 3
+[    1.160874] tps6518x-pmic tps6518x-pmic: no epdc pmic gpio_pmic_pwrgood_second pin available
+[    1.160884] tps6518x-pmic tps6518x-pmic: no epdc pmic intr pin available
+[    1.160894] tps6518x-pmic tps6518x-pmic: gpio_pmic_wakeup = 1199, gpio_pmic_vcom_ctrl = 1201, gpio_pmic_powerup = 1252, gpio_pmic_pwrgood = 1200, gpio_pmic_pwrgood_second = -2,  gpio_pmic_intr = -2!
+[    1.160900] tps6518x_pmic_dt_parse_pdata(): OK!
+[    1.165542] VCOM: failed to get the current voltage(-1640000)[-4325000 -500000]
+[    1.165547] VCOM: can register regulator!
+[    1.182101] tps6518x_regulator_probe(): OK!
+[    1.182337] tps6518x 0-0068: tps6518x_probe(): PMIC TPS6518x for eInk display. revID: 0x66
+... (omitted non-display lines 568..583) ...
+[    1.203965] tps6518x_sensor tps6518x-sns: hwmon_device_register() is deprecated. Please convert the driver to use hwmon_device_register_with_info().
+[    1.204276] tps6518x_sensor_probe(): OK!
+... (omitted non-display lines 586..707) ...
+[    1.290430] dsi_phy 5e94400.qcom,mdss_dsi_phy0: 5e94400.qcom,mdss_dsi_phy0 supply gdsc not found, using dummy regulator
+[    1.290447] dsi_phy 5e94400.qcom,mdss_dsi_phy0: Linked as a consumer to regulator.0
+[    1.290466] dsi_phy 5e94400.qcom,mdss_dsi_phy0: Linked as a consumer to regulator.18
+[    1.290482] [drm:dsi_phy_driver_probe] [msm-dsi-info]: DSI_0: Probe successful
+[    1.290619] dsi_phy_driver_probe(): dsi-phy-1 is dummy.
+[    1.290624] [drm:dsi_phy_driver_probe] [msm-dsi-info]: DSI_1: Probe successful
+[    1.291354] drm_dsi_ctrl 5e94000.qcom,mdss_dsi0_ctrl: 5e94000.qcom,mdss_dsi0_ctrl supply refgen not found, using dummy regulator
+[    1.291366] drm_dsi_ctrl 5e94000.qcom,mdss_dsi0_ctrl: Linked as a consumer to regulator.0
+[    1.291438] drm_dsi_ctrl 5e94000.qcom,mdss_dsi0_ctrl: Linked as a consumer to regulator.24
+... (omitted non-display lines 717..718) ...
+[    1.291462] [drm:dsi_ctrl_dev_probe] [msm-dsi-info]: dsi-ctrl-0: Probe successful
+[    1.291497] dsi_ctrl_dts_parse(): dsi-ctrl-1 is dummy. has_epdc_panel set true.
+[    1.291503] [drm:dsi_ctrl_dev_probe] [msm-dsi-info]: dsi-ctrl-1: Probe successful
+[    1.291745] dsi_display_parse_boot_display_selection(): set display boot_param str --[qcom,mdss_dsi_epdc_cmd:] 
+[    1.291749] dsi_display_parse_boot_display_selection(): read display boot_param str --[qcom,mdss_dsi_nt36525_truly_video:] 
+[    1.291755] dsi_display_parse_boot_display_selection(): read display boot_param str --[qcom,mdss_dsi_epdc_cmd:] 
+[    1.292341] dsi_display_dev_probe(): boot_disp[qcom,mdss_dsi_epdc_cmd] for dsi display index[1]
+[    1.292362] dsi_display_parse_dt(): qcom,dsi-ctrl index[0] get ctrl_of_node[00000000885fcac7]
+[    1.292379] OF: graph: no port node found in /soc/qcom,dsi-display-secondary
+[    1.292383] dsi_display_res_init(): display_type[secondary]
+[    1.292408] dsi_panel_parse_misc_host_config(): parse dts t_clk_post[0xe] t_clk_pre[0x36]
+[    1.292441] dsi_panel_get(): panel[onyx cmd mode dsi epdc panel] set epdc_dsi_mode[VIDEO].
+[    1.292445] dsi_panel_get(): panel[onyx cmd mode dsi epdc panel] panel_type[2] dsi_mode[0]
+[    1.292533] dsi_panel_get_mode_count(): num_display_modes[1] = num_video_modes[1] + num_cmd_modes[0], num_bit_clks[1]
+[    1.292670] dsi_display_dev_probe(): boot_disp[qcom,mdss_dsi_nt36525_truly_video] for dsi display index[0]
+[    1.292675] dsi_display_dev_probe(): dsi_display is dummy.
+[    1.292688] dsi_display_parse_dt(): qcom,dsi-ctrl index[0] get ctrl_of_node[00000000a5533c16]
+[    1.292701] [drm:dsi_display_init] *ERROR* [msm-dsi-error]: invalid vsync source selection
+[    1.292705] OF: graph: no port node found in /soc/qcom,dsi-display-dummy
+[    1.292708] dsi_display_res_init(): display_type[primary]
+[    1.292713] dsi_panel_get(): panel[t36525 video mode dsi truly dummy panel] is dummy.
+[    1.292736] dsi_panel_parse_misc_host_config(): parse dts t_clk_post[0xa] t_clk_pre[0x21]
+[    1.292757] dsi_panel_get(): panel[t36525 video mode dsi truly dummy panel] panel_type[0] dsi_mode[1]
+[    1.292771] dsi_panel_parse_power_cfg(): is dummy, set power_info.count as 0.
+[    1.292810] dsi_panel_get_mode_count(): num_display_modes[1] = num_video_modes[0] + num_cmd_modes[1], num_bit_clks[1]
+[    1.293951] msm_drm 5e00000.qcom,mdss_mdp: Linked as a consumer to regulator.9
+[    1.294323] [drm:sde_dbg_init:4765] evtlog_status: enable:11, panic:1, dump:2
+[    1.294329] display->name=qcom,mdss_dsi_epdc_cmd
+[    1.294333] onyx_epdc_set_screen_info(): enter! screen->face = 0!
+... (omitted non-display lines 748..750) ...
+[    1.294862] onyx_get_eink_screen_timing(): get color_panel failed! set default val 0!
+[    1.294866] onyx_get_eink_screen_timing(): get waveform_file_format failed! set default val 0!
+... (omitted non-display lines 753..753) ...
+[    1.294883] onyx_get_eink_screen_timing(): [ED060XH7 timing] -- panel_width = 16, sdclk-frequency = 40000000HZ, xres = 1024, yres = 758, left_margin = 11, right_margin = 21, upper_margin = 5, lower_margin = 4, hsync_len = 17, vsync_len = 2!
+[    1.294888] onyx_get_eink_screen_timing(): color_panel[0], timing_version[0], waveform_file_format[0], half_empty[1], sdshr = 0, gdlr = 0, density = 212!
+[    1.294894] onyx_epdc_set_timing: oringin -- width = 1024, heigh = 758, lsl=17, lbl=11, lel=21, fsl=2, fbl=5, fel=4, frame_rate = 90!
+[    1.294899] onyx_epdc_set_timing: adjust  -- width = 1024, heigh = 758, lsl=17, lbl=11, lel=17, ldl=256, fsl=2, fbl=5, fel=4, bitspanel = 16!
+[    1.294904] onyx_epdc_set_timing: adjust  -- xres_lcd_data[301] yres_lcd_data[769]. timing_version[0] gdck_sta[0] lgonl[0].
+[    1.294907] dsi_display_bind: qcom,mdss_dsi_epdc_cmd epdc Panel Type[1]
+[    1.294919] dsi_display_clk_mngr_update_dummy_status(): is dummy[0].
+[    1.294961] msm-dsi-display soc:qcom,dsi-display-secondary: soc:qcom,dsi-display-secondary supply dummy not found, using dummy regulator
+[    1.294979] msm-dsi-display soc:qcom,dsi-display-secondary: Linked as a consumer to regulator.0
+[    1.295162] dsi_panel_drv_init(): g_dsi_panel[00000000f120aef5].
+[    1.295175] [drm:dsi_display_bind] [msm-dsi-info]: Successfully bind display panel 'qcom,mdss_dsi_epdc_cmd'
+[    1.295313] msm_drm 5e00000.qcom,mdss_mdp: bound soc:qcom,dsi-display-secondary (ops dsi_display_comp_ops)
+[    1.295319] display->name=qcom,mdss_dsi_nt36525_truly_video
+[    1.295326] dsi_display_clk_mngr_update_dummy_status(): is dummy[1].
+[    1.295333] [drm:dsi_display_bind] [msm-dsi-info]: Successfully bind display panel 'qcom,mdss_dsi_nt36525_truly_video'
+[    1.295337] [drm] [msm-dsi-warn]: Unable to register for TE IRQ
+[    1.295344] msm_drm 5e00000.qcom,mdss_mdp: bound soc:qcom,dsi-display-dummy (ops dsi_display_comp_ops)
+... (omitted non-display lines 771..771) ...
+[    1.295839] [drm:_sde_kms_get_splash_data:3542] :2 displays share same splash buf
+[    1.296351] [drm:_sde_kms_hw_init_blocks:3740] sde hardware revision:0x60050000
+[    1.296955] sde_mixer_parse_dt(): mixer[0] id[1] set SDE_DISP_PRIMARY_PREF!
+[    1.296964] sde_mixer_parse_dt(): mixer[1] id[2] no pref setting!
+[    1.297524] msmdrm_smmu 5e00000.qcom,mdss_mdp:qcom,smmu_sde_unsec_cb: Linked as a consumer to c600000.apps-smmu
+[    1.297789] iommu: Adding device 5e00000.qcom,mdss_mdp:qcom,smmu_sde_unsec_cb to group 15
+[    1.297892] [drm] probing device qcom,smmu_sde_unsec
+... (omitted non-display lines 779..779) ...
+[    1.298534] msmdrm_smmu 5e00000.qcom,mdss_mdp:qcom,smmu_sde_sec_cb: Linked as a consumer to c600000.apps-smmu
+[    1.299194] iommu: Adding device 5e00000.qcom,mdss_mdp:qcom,smmu_sde_sec_cb to group 16
+[    1.299271] [drm] probing device qcom,smmu_sde_sec
+... (omitted non-display lines 783..783) ...
+[    1.299453] sde_rm_init(): create lm[0]
+[    1.299457] _sde_rm_hw_blk_create(): create hw_blk type[2]
+[    1.299462] sde_rm_init(): create lm[1]
+[    1.299465] _sde_rm_hw_blk_create(): create hw_blk type[2]
+[    1.299470] _sde_rm_hw_blk_create(): create hw_blk type[3]
+[    1.299478] _sde_rm_hw_blk_create(): create hw_blk type[7]
+[    1.299484] _sde_rm_hw_blk_create_new(): create pp[0]
+[    1.299487] _sde_rm_hw_blk_create(): create hw_blk type[7]
+[    1.299491] _sde_rm_hw_blk_create_new(): create pp[1]
+[    1.299495] _sde_rm_hw_blk_create(): create hw_blk type[8]
+[    1.299499] _sde_rm_hw_blk_create_new(): create intf[1]
+[    1.299502] _sde_rm_hw_blk_create(): create hw_blk type[8]
+[    1.299507] _sde_rm_hw_blk_create_new(): create intf[2]
+[    1.299510] _sde_rm_hw_blk_create(): create hw_blk type[5]
+[    1.299516] _sde_rm_hw_blk_create_new(): create ctl[0]
+[    1.299519] _sde_rm_hw_blk_create(): create hw_blk type[5]
+[    1.299523] _sde_rm_hw_blk_create_new(): create ctl[1]
+[    1.299535] sde_rm_cont_splash_res_init(): splash_display probe from index[1]  
+[    1.299570] sde_encoder_phys_cmd_init(): has_intf_te[1]
+[    1.299578] sde_encoder_init_with_ops(): create encoder obj id [28]
+[    1.299583] sde_encoder_init_with_ops(): sde_enc msm_display_info is_primary[1].
+[    1.299597] sde_connector_init(): create connector obj id [29][DSI-1]
+[    1.299792] dsi_display_get_modes(): timing_mode_count[1]
+[    1.299823] [drm:dsi_panel_get_mode] [msm-dsi-info]: default topology: lm: 1 comp_enc:0 intf: 1
+[    1.299864] dsi_display_get_default_lms(): panel num_display_modes[1]
+[    1.299869] [drm:_sde_connector_lm_preference:1763] connector[29] disp_type[1] set mixer preference.
+[    1.299873] sde_hw_mixer_set_preference(): mixer[0] id[1] set SDE_DISP_PRIMARY_PREF!
+[    1.299877] [drm:sde_connector_init:2711] connector 29 attach encoder 28 obj id.
+[    1.299881] sde_connector_init(): connector[29:DSI-1] is dummy panel.
+[    1.299887] _sde_kms_setup_displays(): dsi[0] encoders[0]=encoder[28] connectors[0]=connector[29] attch encoder[-1] obj id, is_primary[1] is_dummy[1].
+[    1.299894] sde_encoder_phys_vid_init: epdc panel is video mode, so set video pause mode.
+[    1.299900] sde_encoder_init_with_ops(): create encoder obj id [45]
+[    1.299904] sde_encoder_init_with_ops(): sde_enc msm_display_info is_primary[0].
+[    1.299912] sde_connector_init(): create connector obj id [46][DSI-2]
+[    1.300110] dsi_display_get_modes(): timing_mode_count[1]
+[    1.300131] [drm:dsi_panel_get_mode] [msm-dsi-info]: default topology: lm: 1 comp_enc:0 intf: 1
+[    1.300167] [drm:dsi_panel_get_mode] [msm-dsi-info]: roi alignment: [40, 40, 40, 40, 40, 40]
+[    1.300171] dsi_display_get_default_lms(): panel num_display_modes[1]
+[    1.300175] [drm:_sde_connector_lm_preference:1763] connector[46] disp_type[2] set mixer preference.
+[    1.300179] sde_hw_mixer_set_preference(): mixer[1] id[2] set SDE_DISP_SECONDARY_PREF!
+[    1.300183] [drm:sde_connector_init:2711] connector 46 attach encoder 45 obj id.
+[    1.300188] _sde_kms_setup_displays(): dsi[1] encoders[1]=encoder[45] connectors[1]=connector[46] attch encoder[-1] obj id, is_primary[0] is_dummy[0].
+[    1.300193] _sde_kms_drm_obj_init():  catalog mixer_count[2] num_encoders[2]
+[    1.300208] sde_plane_init(): create drm_plane, pipe[1] obj id[49] master_plane_id[0] primary_plane[1] 
+[    1.300273] sde_plane_init(): create drm_plane, pipe[9] obj id[65] master_plane_id[0] primary_plane[1] 
+[    1.300309] sde_plane_init(): create drm_plane, pipe[9] obj id[68] master_plane_id[65] primary_plane[0] 
+[    1.300345] sde_plane_init(): create drm_plane, pipe[1] obj id[72] master_plane_id[49] primary_plane[0] 
+[    1.300375] _sde_kms_drm_obj_init():  max_crtc_count[2] primary_planes_idx[2]
+... (omitted non-display lines 832..833) ...
+[    1.300520] _sde_kms_drm_obj_init(): create hw crtcs/planes. num_crtcs[2] sspp_count[2] num_planes[4] num_encoders[2].
+[    1.300525] _sde_kms_drm_obj_init(): drm epdc resource -- obj id plane[49][plane-0] crtc[112][crtc-1] connect[46][DSI-2] encoder[45][DSI-45].
+[    1.300636] [drm:sde_power_handle_register_event:1007]:  new event[00000000605d12ef] client_name[kms] caller[sde_kms_hw_init+0x10b0/0x1d18]
+... (omitted non-display lines 837..838) ...
+[    1.301355] [drm] Initialized msm_drm 1.3.0 20130625 for 5e00000.qcom,mdss_mdp on minor 0
+... (omitted non-display lines 840..840) ...
+[    1.301378] [drm:sde_kms_cont_splash_config:2736] display->name = qcom,mdss_dsi_epdc_cmd
+[    1.301384] [drm:sde_kms_cont_splash_config:2764] for dsi-display:1 obj id crtc id = 112 enc id =45
+[    1.301448] sde_encoder_get_hw_resources(): epdc panle is SECONDARY dsi, so force set hw_res.display_type SDE_CONNECTOR_PRIMARY for sde rm req.
+[    1.301455] _sde_rm_reserve_lms(): req number of lm: 1
+[    1.301539] [drm:dsi_ctrl_isr_configure] [msm-dsi-info]: dsi-ctrl-0: IRQ 194 registered
+[    1.301800] dsi_ctrl_enable_status_interrupt(): enable!
+[    1.301828] dsi_link_hs_clk_set_rate(): call clk_set_rate to set clk byte_clk_rate[0] pix_clk_rate[0] is_cont_splash_enabled[1]
+[    1.301924] onyx_mdss_mdp_epdc_init: enter!
+[    1.301929] onyx_mdss_mdp_epdc_init(): dsi_mode[VIDEO] MDSS_FLOW_SIMP[1].
+[    1.301934] onyx_mdss_mdp_epdc_init(): epdc image w[301] h[769] face[24].
+... (omitted non-display lines 851..851) ...
+[    1.302019] mdss_mdp_epdc_thread: wait ...
+[    1.302023] wait waveform_load_done ... 
+... (omitted non-display lines 854..977) ...
+[    1.444066] onyx_epdc_fb_init(): enter!
+[    1.444470] onyx_epdc_mfd_probe(): enter!
+[    1.445027] onyx_epdc_fb_probe(): Probing onyx epdc fb ......
+[    1.445035] onyx_epdc_fb_probe(): framebuffer allocated
+[    1.445040] onyx_epdc_fb_probe(): upd_scheme[2] src_pixel_format[0]!
+[    1.445045] onyx_epdc_parse_dt(): pwrdown_delay[500]
+[    1.445051] onyx_epdc_parse_dt(): power_fail_dont_update[N] cfa_mode[0] cut_frame_num[0] cut_frame_fill_zero_enable[N] sf_rotation[270] power_timeout_deteck[N].
+[    1.445055] onyx_epdc_parse_dt(): temp_deteck_enable[N] temp_deteck_from_pmic[N] temp_diff[0].
+[    1.445058] onyx_epdc_parse_dt(): panel_v3p3_always_on[N].
+[    1.445063] onyx_epdc_set_wait_interval(): dsi_mode[VIDEO].
+[    1.445474] onyx_epdc_fb_probe(): kmalloc buf_gray_fb_dma[0] = 0x00000000e0967c75,  buf_gray_fb_dma[ext] = 0x00000000d3dbe16f!
+[    1.445487] onyx_epdc_fb_probe(): kmalloc buf_gray_fb_dma[1] = 0x000000006a177b2a,  buf_gray_fb_dma[ext] = 0x00000000d3dbe16f!
+[    1.445499] onyx_epdc_fb_probe(): kmalloc buf_gray_fb_dma[2] = 0x000000000c04d28e,  buf_gray_fb_dma[ext] = 0x00000000d3dbe16f!
+[    1.445512] onyx_epdc_fb_probe(): kmalloc buf_gray_fb_dma[3] = 0x0000000000a6a983,  buf_gray_fb_dma[ext] = 0x00000000d3dbe16f!
+[    1.445738] onyx_epdc_fb_probe(): allocated 16bit buf_index[00000000fc7f03e2] size[1556480], 8bit working_buffer[00000000a65064b9] size[778240]!
+[    1.445882] onyx_epdc_fb_probe(): videomemory allocated ok!
+[    1.445954] onyx_epdc_fb_probe(): videomemory=0xFFFFFF800CE91000h, screen_base=0xFFFFFF800CE91000h, screen_size=0xBD800h,  dpyw=1024, dpyh=758, pixel bits=8 bits
+[    1.445959] onyx_epdc_fb_probe(): videomemorysize=be000, info->fix.smem_len=be000
+... (omitted non-display lines 996..996) ...
+[    1.457433] onyx_epdc_mempool_cteate(): mempool[upd] malloc EpdcMem esize[144] num[64] num_max[-1] real[64]!
+[    1.457657] onyx_epdc_mempool_cteate(): mempool[lut] malloc EpdcMem esize[1168] num[128] num_max[-1] real[128]!
+[    1.457690] onyx_epdc_mempool_cteate(): mempool[msg] malloc EpdcMem esize[24] num[16] num_max[-1] real[16]!
+[    1.457695] onyx_epdc_LCDIF_init(): tcon_id[0]!
+... (omitted non-display lines 1001..1001) ...
+[    1.458286] msm_gem_kernel_new_waveform_buf(): allocated waveform buf vaddr[00000000106f56b0] iova[0xfff00000] size[933888]
+[    1.458294] create framebuffer: dev=0000000056d91b4c, mode_cmd=00000000e0669dab (301x769@AB24) pixel_format[875708993][0] num_planes[1] stride[1204]
+[    1.458306] msm_framebuffer_init(): create FB[121] (000000008235031e)
+[    1.458313] msm_framebuffer_create_waveform(): allocating waveform framebuffer 933888 bytes for fb 0. fb obj id[121] wf_fb[00000000a0174ac4] drm_fb[000000008235031e] vaddr[00000000106f56b0] iova[0xfff00000].
+[    1.458320] sdm662_lcdc_malloc_eink_buf(): malloc waveform_framebuffer id[0] vaddr[00000000106f56b0]  iova[0x00000000fff00000]
+[    1.458325] onyx_epdc_LCDIF_init(): plat_lcdc_malloc_eink_buf malloc waveform buf_eink[0] vaddr[0x00000000106f56b0] phy[0x0x00000000fff00000] size[933888].
+[    1.458826] msm_gem_kernel_new_waveform_buf(): allocated waveform buf vaddr[000000002891b777] iova[0xffe00000] size[933888]
+[    1.458833] create framebuffer: dev=0000000056d91b4c, mode_cmd=00000000e0669dab (301x769@AB24) pixel_format[875708993][0] num_planes[1] stride[1204]
+[    1.458836] msm_framebuffer_init(): create FB[122] (000000007c76f88c)
+[    1.458842] msm_framebuffer_create_waveform(): allocating waveform framebuffer 933888 bytes for fb 0. fb obj id[122] wf_fb[0000000087f0f4cd] drm_fb[000000007c76f88c] vaddr[000000002891b777] iova[0xffe00000].
+[    1.458848] sdm662_lcdc_malloc_eink_buf(): malloc waveform_framebuffer id[1] vaddr[000000002891b777]  iova[0x00000000ffe00000]
+[    1.458853] onyx_epdc_LCDIF_init(): plat_lcdc_malloc_eink_buf malloc waveform buf_eink[1] vaddr[0x000000002891b777] phy[0x0x00000000ffe00000] size[933888].
+[    1.459342] msm_gem_kernel_new_waveform_buf(): allocated waveform buf vaddr[000000007edc2f7c] iova[0xffd00000] size[933888]
+[    1.459348] create framebuffer: dev=0000000056d91b4c, mode_cmd=00000000e0669dab (301x769@AB24) pixel_format[875708993][0] num_planes[1] stride[1204]
+[    1.459352] msm_framebuffer_init(): create FB[123] (000000001cdf2f36)
+[    1.459358] msm_framebuffer_create_waveform(): allocating waveform framebuffer 933888 bytes for fb 0. fb obj id[123] wf_fb[00000000f46f1069] drm_fb[000000001cdf2f36] vaddr[000000007edc2f7c] iova[0xffd00000].
+[    1.459364] sdm662_lcdc_malloc_eink_buf(): malloc waveform_framebuffer id[2] vaddr[000000007edc2f7c]  iova[0x00000000ffd00000]
+[    1.459369] onyx_epdc_LCDIF_init(): plat_lcdc_malloc_eink_buf malloc waveform buf_eink[2] vaddr[0x000000007edc2f7c] phy[0x0x00000000ffd00000] size[933888].
+[    1.459866] msm_gem_kernel_new_waveform_buf(): allocated waveform buf vaddr[0000000089105383] iova[0xffc00000] size[933888]
+[    1.459872] create framebuffer: dev=0000000056d91b4c, mode_cmd=00000000e0669dab (301x769@AB24) pixel_format[875708993][0] num_planes[1] stride[1204]
+[    1.459876] msm_framebuffer_init(): create FB[124] (000000004860fae0)
+[    1.459882] msm_framebuffer_create_waveform(): allocating waveform framebuffer 933888 bytes for fb 0. fb obj id[124] wf_fb[00000000ebfc265d] drm_fb[000000004860fae0] vaddr[0000000089105383] iova[0xffc00000].
+[    1.459888] sdm662_lcdc_malloc_eink_buf(): malloc waveform_framebuffer id[3] vaddr[0000000089105383]  iova[0x00000000ffc00000]
+[    1.459893] onyx_epdc_LCDIF_init(): plat_lcdc_malloc_eink_buf malloc waveform buf_eink[3] vaddr[0x0000000089105383] phy[0x0x00000000ffc00000] size[933888].
+[    1.460486] msm_gem_kernel_new_waveform_buf(): allocated waveform buf vaddr[00000000caeb6c3f] iova[0xffb00000] size[933888]
+[    1.460492] create framebuffer: dev=0000000056d91b4c, mode_cmd=00000000e0669dab (301x769@AB24) pixel_format[875708993][0] num_planes[1] stride[1204]
+[    1.460497] msm_framebuffer_init(): create FB[125] (000000007ef25b4e)
+[    1.460502] msm_framebuffer_create_waveform(): allocating waveform framebuffer 933888 bytes for fb 0. fb obj id[125] wf_fb[00000000bb876e58] drm_fb[000000007ef25b4e] vaddr[00000000caeb6c3f] iova[0xffb00000].
+[    1.460509] sdm662_lcdc_malloc_eink_buf(): malloc waveform_framebuffer id[4] vaddr[00000000caeb6c3f]  iova[0x00000000ffb00000]
+[    1.460513] onyx_epdc_LCDIF_init(): plat_lcdc_malloc_eink_buf malloc waveform buf_eink[4] vaddr[0x00000000caeb6c3f] phy[0x0x00000000ffb00000] size[933888].
+[    1.460968] onyx_epdc_LCDIF_init(): virt_buf_handwrite = 0x0000000060e23c79, phy_buf_handwrite = 0x0!
+[    1.460973] onyx_epdc_power_init(): enter.
+[    1.461030] o_e_i(): panel index:0!
+[    1.461035] ebc_set_timing_buf_16bits_v1(): 301 x 769 x 4 = 925876, 
+[    1.461040] ebc_set_timing_buf_16bits_v1(): 0x00000000ce3581e8 - 0x00000000106f56b0 = 1,  LINE_TIME=301, GDCLK_LOW=37 GDCLK_HIGH=264 GDCLK_LOW_REST=0
+... (omitted non-display lines 1037..1042) ...
+[    1.464164] ebc_check_timing_buf_16bits(): enter! -- test 0x100000
+[    1.465120] ebc_check_timing_buf_16bits(): [0] pos = 602, num = 229663!
+[    1.466001] onyx_epdc_fb_probe(): fb-1: onyx_epdc frame buffer, using 760K of video memory
+[    1.466090] ebc_buf_init(): virt = 0x000000005e16de56,  phy = 0x00000000300c5f3f!
+[    1.466094] ebc_buf_init(): virt = 0x00000000f969bc0c,  phy = 0x0000000019c48976!
+[    1.466098] ebc_buf_init(): init OK! ebc_buf num = 2!
+[    1.466213] e_w_b_i(): queue 5 free waveform_desc.
+[    1.466292] onyx_epdc_fb_probe(): sched_setscheduler_nocheck() return 0!
+[    1.466300] epdc_refresh_waveform_task(): begin!
+[    1.466370] e_task_n(): begin!
+... (omitted non-display lines 1053..1053) ...
+[    1.466719] onyx_epdc_fb_probe(): handwrite memory allocated ok!virt_buf_handwrite = 0x0000000060e23c79, phy_buf_handwrite = 0x0!
+[    1.467338] onyx_epdc_fb_probe(): OK!.
+[    1.467568] onyx_epdc_fb_init(): registered driver end!
+... (omitted non-display lines 1057..1233) ...
+[    2.265867] audit: type=1400 audit(106203830.951:5): avc:  denied  { open } for  pid=1 comm="init" path="/sys/devices/platform/soc/5e00000.qcom,mdss_mdp/backlight/panel0-backlight/brightness" dev="sysfs" ino=39060 scontext=u:r:init:s0 tcontext=u:object_r:sysfs:s0 tclass=file permissive=1
+... (omitted non-display lines 1235..1240) ...
+[    2.355990] mdss_mdp_epdc_open:  caller[msm_drm_open+0x48/0x80] task[recovery].
+... (omitted non-display lines 1242..1245) ...
+[    2.359881] create framebuffer: dev=0000000056d91b4c, mode_cmd=00000000e99b822e (1024x758@AB24) pixel_format[875708993][0] num_planes[1] stride[4096]
+[    2.359889] msm_framebuffer_init(): create FB[129] (0000000004037e29)
+... (omitted non-display lines 1248..1248) ...
+[    2.361531] create framebuffer: dev=0000000056d91b4c, mode_cmd=00000000e99b822e (1024x758@AB24) pixel_format[875708993][0] num_planes[1] stride[4096]
+[    2.361537] msm_framebuffer_init(): create FB[131] (00000000681d957b)
+[    2.363108] _o_e_b_p_q(): not ready!! -- skip ######## magic[1]! 
+... (omitted non-display lines 1252..1252) ...
+[    2.363217] show_panel_clean(): enter!
+[    2.363222] _o_e_b_p_q(): not ready!! -- skip ######## magic[1]! 
+[    2.365275] _o_e_b_p_q(): not ready!! -- skip ######## magic[2]! 
+[    2.366714] _o_e_b_p_q(): not ready!! -- skip ######## magic[3]! 
+... (omitted non-display lines 1257..1260) ...
+[    2.400954] _o_e_b_p_q(): not ready!! -- skip ######## magic[4]! 
+... (omitted non-display lines 1262..1279) ...
+[    4.576267] fail to open /onyxconfig/waveform/waveform.wbf!
+[    4.576284] fail to open /waveform/eink_waveform.wbf!
+[    4.576290] onyx_epdc_init_wavefw(): request_firmware_nowait [waveform/eink_waveform.wbf]!
+[    4.576307] fail to open /waveform/cfa_lut.bin!
+[    4.576320] onyx_epdc_fb_fw_handler(): fw->size=225533
+[    4.576419] onyx_waveform_parse_and_init_panel(): enter!
+... (omitted non-display lines 1286..1286) ...
+[    4.576428] o_w_p_p(): file_size=225533,  fpl_material_version=0x0, waveform_mode_version[0x10]=0x19, WFM_REV[0x16]=0x0,  waveform_version=0xe0
+[    4.576433] o_w_p_p(): frame_rate=75HZ, waveform_lookup_table_fmt = 4, waveform_mode_table_address=0x5f,  mode_num=8, temp_num=14, gray_num=32
+[    4.576437] o_w_p_p(): waveform file [320_R118_AFE001_ES133TT3P1_TC]!
+... (omitted non-display lines 1290..1298) ...
+[    4.594266] onyx_waveform_mode_transform_init(): waveform_mode_version[0x19]
+[    4.594271] get_glr16_mode_index(): waveform_info_index = 7.
+... (omitted non-display lines 1301..1301) ...
+[    4.594279] o_c_w_d_p(): waveform_mode_index = 4!
+[    4.594378] o_c_w_d_p(): waveform_mode_index = 5!
+[    4.594494] o_e_d_mode0(): begin!
+[    4.594500] onyx_epdc_set_temp(): set temp[24] temp_index[8]!
+[    4.594529] wait waveform_load_done end.
+[    4.594543] mdss_mdp_epdc_thread: start!!
+[    4.595428] msm_gem_kernel_new_waveform_buf(): allocated waveform buf vaddr[000000008a39b8a4] iova[0xffa00000] size[925876]
+[    4.595435] create framebuffer: dev=0000000056d91b4c, mode_cmd=00000000eaf3078c (301x769@AB24) pixel_format[875708993][0] num_planes[1] stride[1204]
+[    4.595448] msm_framebuffer_init(): create FB[132] (000000003a42025a)
+[    4.595454] msm_framebuffer_create_waveform(): allocating waveform framebuffer 925876 bytes for fb 0. fb obj id[132] wf_fb[00000000b923e7d4] drm_fb[000000003a42025a] vaddr[000000008a39b8a4] iova[0xffa00000].
+[    4.595460] mdss_mdp_epdc_send_null_frame: send out null frame!!!
+[    4.595532] sde_encoder_get_hw_resources(): epdc panle is SECONDARY dsi, so force set hw_res.display_type SDE_CONNECTOR_PRIMARY for sde rm req.
+[    4.595539] _sde_rm_reserve_lms(): req number of lm: 1
+[    4.595669] o_e_u_w_s(): enter!
+[    4.595677] +++++++++++++++++++ >>>(22222)<<< o_e_u_w_s(): update to wb! fb_offset = 0x0,  magic[0] come from upd_pending_list! lock t1[1 us] merge t2[1 us] t3[0 us]
+[    4.595684] o_e_u_w_s(): upd waveform_mode[0] waveform_mode_last[-1] mode_aa_index[4]
+[    4.596913] [drm:sde_power_handle_register_event:1007]:  new event[000000000edc2ce3] client_name[crtc112] caller[sde_crtc_enable+0x29c/0x368]
+[    4.596934] dsi_ctrl_update_link_freqs(): bit_clk_rate_hz_override=0
+[    4.596941] dsi_ctrl_update_link_freqs(): pclk(all lanes)=21413250, byteclk(every lane)=32119875. num_of_lanes[2] bit_rate_per_lane[256959000]
+[    4.596955] [drm:dsi_display_set_mode] [msm-dsi-info]: mdp_transfer_time_us=0 us
+[    4.596960] [drm:dsi_display_set_mode] [msm-dsi-info]: hactive= 301,vactive= 769,fps=90
+[    4.597221] sde_encoder_phys_vid_enable(): skipping intf flush bit set as cont. splash is enabled.
+[    4.597633] dsi_panel_tx_cmd_set(): panel[onyx cmd mode dsi epdc panel] send cmd type[1] -- [dsi_panel_post_enable+0x6c/0xd0]
+[    4.598010] o_g_w(): vmalloc wf_lut[0] = part[0xffffff8012bd1000] full[0xffffff8012c11010]. par[0xffffffdb53658320]
+[    4.598071] @@@@@@@@@@@@@ >>>(44444)<<<  o_e_u_w_s(): add lut to lut_list! wb_update_cnt[1] magic[0] lut[0] cur lut[0x000000002ec2e095] [l=0 t=0 w=1024 h=758] wf_mode[0] update_mode[1] frame_total[87] wb_4bit[1]! 2745288 ms from last lut.
+[    4.598101] o_e_u_w_s(): end! cost [2.4 ms] t0[2 us] lock t4[6 us] t5[458 us] lock t6[0 us] t7[1960 us]
+[    4.600182] e_task_n(): do work! has_new_update = 1! 
+[    4.600193] onyx_epdc_powerup(): Begin!
+[    4.640342] onyx_epdc_powerup(): End! cost [40 ms]!
+[    4.640347] e_s_f_s(): begin!
+[    4.640453] mdss_mdp_epdc_send_null_frame(): wating 100 ms for new clk cal!!
+[    5.676703] _o_e_p_w_s(): free lut id[0]. magic[0] compelete.
+[    5.676757] _o_e_p_w_s(): epdc_free_luts[0x0][0x0][0x0][0x1]
+[    5.696251] e_task_n(): mode0 is complete.
+... (omitted non-display lines 1336..1362) ...
+[    6.208076] onyx_epdc_powerdown(): Begin!
+[    6.283943] onyx_epdc_powerdown(): End!
+... (omitted non-display lines 1365..1413) ...
+[    7.346277] >>>>>>>>>>>>>>>>>> (00000) <<<  _o_e_b_p_q(): magic[5] currentAddressFb[000000005f25044b] width[1024] height[758] fb_width_virt[1024], upd_rect [l=0, t=0, w=1024, h=758]!update_mode[0] waveform_mode[2] is_convert[1]! flags[0x0]
+[    7.388228] _o_e_b_p_q(): end! -- magic[5]! lock tt1[1 us] tt2[21 us] tt3[41902 us] tt4[1 us] lock tt5[21 us] 
+[    7.388288] o_e_u_w_s(): enter!
+[    7.388305] +++++++++++++++++++ >>>(22222)<<< o_e_u_w_s(): update to wb! fb_offset = 0xbd800,  magic[5] come from upd_pending_list! lock t1[0 us] merge t2[4 us] t3[2 us]
+[    7.388318] o_e_u_w_s(): upd waveform_mode[2] waveform_mode_last[0] mode_aa_index[4]
+[    7.390149] o_g_w(): vmalloc wf_lut[2] = part[0xffffff8012cad000] full[0xffffff8012ced010]. par[0xffffffdb53658320]
+[    7.390226] @@@@@@@@@@@@@ >>>(44444)<<<  o_e_u_w_s(): add lut to lut_list! wb_update_cnt[2] magic[5] lut[0] cur lut[0x000000009f5db746] [l=0 t=0 w=1024 h=758] wf_mode[2] update_mode[0] frame_total[33] wb_4bit[1]! 2792 ms from last lut.
+[    7.390298] e_task_n(): do work! has_new_update = 1! 
+[    7.390305] onyx_epdc_powerup(): Begin!
+... (omitted non-display lines 1423..1424) ...
+[    7.394452] o_e_u_w_s(): end! cost [6.1 ms] t0[6 us] lock t4[9 us] t5[14 us] lock t6[0 us] t7[6124 us]
+[    7.432314] onyx_epdc_powerup(): End! cost [42 ms]!
+[    7.432325] e_s_f_s(): begin!
+... (omitted non-display lines 1428..1431) ...
+[    7.768595] _o_e_p_w_s(): free lut id[0]. magic[5] compelete.
+[    7.768649] _o_e_p_w_s(): epdc_free_luts[0x0][0x0][0x0][0x1]
+... (omitted non-display lines 1434..1437) ...
+[    8.288053] onyx_epdc_powerdown(): Begin!
+[    8.363943] onyx_epdc_powerdown(): End!

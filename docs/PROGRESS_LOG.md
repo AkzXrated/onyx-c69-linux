@@ -169,13 +169,38 @@
   - `VID_CFG0` / `CLKOUT` sweep (HV OFF): **`BLLP_POWER_STOP` (`0x1000`: `0x9130` or `0x1130`) is strictly required for `W=301` HS TX** (`0x8130` and `0x0130` drop to `0/150k` dead); `CLKOUT=0x0e36` matched `0x0918`.
   - Confirmed `scripts/eink_test.c` has **no** stride bug (`stride_u32 = finfo.line_length / 4 = 320` for `1280`-byte lines).
   - **`--nop 15 4` (`CTRL` skeleton + `D[15:0]=0x0000`, `~166 ms`, no pause): 100% CLEAN!**
-  - **`--nop 250 4` (`CTRL` skeleton + `D[15:0]=0x0000`, `~2.8 s`, no `0x5555`/`0xAAAA`): FULL-SCREEN grey mesh + horizontal dotted lines!** Proves the grey drift came purely from holding `CTRL` + HV ON for `2.8–5.0 s` (during the neutral pause), **not** from `D[15:0]` pixel codes.
+  - **`--nop 250 4` (`CTRL` skeleton + `D[15:0]=0x0000`, `~2.8 s`, no `0x5555`/`0xAAAA`): FULL-SCREEN grey mesh + horizontal white stripes cutting across `STAR`!** *(Nuance: 250 frames are still electrically active scans — proves `0x5555`/`0xAAAA` aren't needed for the grey mesh, not that `CTRL` alone caused it.)*
+
+## 2026-12-25 — Session 7 (`eink-solid-fill` branch): Full Audit, Pixel-Packer Proof, Doc De-Bloat & `out/` Cleanup
+
+- **Offline `unpacked/Image` & `twrp_dmesg_full.txt` audit:**
+  - Verified `onyx_get_waveform_one_frame_segment_16bit` (`0x557c80..0x557e88`), `ebc_get_fdl_pos` (`0x550770` = `2116`), `ebc_get_ldl_pos` (`0x5507d0` = `28`): writes `y ∈ [7, 764], x ∈ [37, 292]`, stride `4` B/word (`bitspanel * 2 / 8`), `byte[0] = (wf[4]<<6)|(wf[5]<<4)|(wf[6]<<2)|wf[7]`, `byte[1] = (wf[0]<<6)|(wf[1]<<4)|(wf[2]<<2)|wf[3]`, leaving `byte[2]` (bits `17..22`) untouched — confirming `scripts/eink_test.c` matches `ebc_set_timing_buf_16bits_v1` bit-for-bit.
+  - Confirmed `dts/live_fdt.dts:13030` `qcom,mdss-dsi-panel-phy-timings = <0x2620090b 0x60204a0 ...>` **is** inside `qcom,mdss_dsi_epdc_cmd/timing@0` (not only `td4330`).
+  - Confirmed `backup/twrp_dmesg_full.txt`: `timing_version[0]` (`v1`), `301×769@AB24` (`stride=1204`), `sde_encoder_phys_vid_init: video pause mode`, `dsi_panel_post_enable` sends `DCS [3a 07]` before `onyx_epdc_powerup()` (`40 ms`) + `100 ms` null-frame wait (`pwrdown_delay=500 ms`).
+  - **Byte-order catch:** stock `AB24 + SWAP_GRB` sends wire `(b1, b0, b2)` = **`mode 1`** on mainline `fb0` (`XR24`), **not** `mode 4` `(b0, b1, b2)`. Neither `mode 1` nor `mode 4` had been tested on `v16` without a multi-second active-HV `0x0000` scan pause.
+  - Confirmed vendor `dsi_rgb_swap` string order matches mainline `dsi.xml` (`rgb_swap_grb` = `4`).
+  - Verified `mxo_ops` (`0x1f4b8a8`) is populated with sysfs attrs at `0x55e588..0x55e648`; no `mxo_*` log lines occur during `onyx_epdc_powerup`/`powerdown` in `twrp_dmesg_full.txt`.
+- **Workspace cleanup:** pruned obsolete `v0`–`v15` images and `dtb_shim_v6..v16.{o,elf,bin,bin.gz}` intermediates from `.gitignore`d `out/`: **`2.2 GB → 26 MB`** (preserving `out/c69-mainline-shim-v16.img`, `out/dtb_shim_v16.S`, `out/initramfs.cpio.gz`, and all helper tools).
+- **Doc de-bloat & contradiction fixes:** reconciled [docs/DISPLAY_STATUS.md](DISPLAY_STATUS.md), [docs/EINK_RE.md](EINK_RE.md), [docs/MAINLINE_PLAN.md](MAINLINE_PLAN.md), and [README.md](../README.md) (`0x55e6d8` + raw GPIO semantics, `gpio28` `GPIOD_IN`, `V3P3_EN = 0x20`, `live_fdt.dts:13030`, `FIFO` bits `18`/`22`, `mode 1` vs `mode 4`, Issue #6).
+- **Reconciled & hardened [scripts/eink_test.c](../scripts/eink_test.c) (`2026-12-25-v3`):** added `--nop`, `--short`, `--spatial`, `--rev`, `--ctl-mask`, build ID banner, `msync`, `volatile sig_atomic_t` signal handling, checked I2C/GPIO return codes, and **HV-OFF standby pause** between Phase A/B.
+- **🎉 HUGE live isolation breakthrough on preserved `v16` (disproved "`CTRL` byte alone" hypothesis!):**
+  - **Boot `20:07` (`d0_lo=198,530`, `FIFO=0x11441010`, `ERR=0x00088888`):** `--live 20 1/4`, `--zero 250 1`, `--nop 250 3/0/4` (even after `echo 0 > fb0/blank` with `0x36` verified in `fb0`, all 5 GPIOs high), `--spatial 60/250 1` **all stayed 100% clean** — boot-to-boot/sync sensitivity caught! (`MISR +0x140` was `0x902c11b4` at boot, reset to `0xffffffff` when `+0x0a4` cleared; `+0x1e4=1` didn't re-arm it.)
+  - **Boot `20:26` (fresh Android reboot → `v16`, `d0_lo=198,823`, `FIFO=0x11441019`, `ERR=0x00089888`):**
+    - `--nop 250 4` (`0x7e0000`, first command) → right `~20%` grey gradient + vertical weave + dotted lines.
+    - `--spatial 250 1` (`0x7e0000`, `mode 1` stock `AB24 + SWAP_GRB`, `2.5 s` HV-OFF standby pause) → **no 3 bands; spread to 100% full screen at higher intensity** (`STAR` solid black).
+    - `--nop 250 4 0x0e0000` (no `GDOE | SDOE | SDLE`) → **still darkened & added lines** (`~10%` clean right strip).
+    - **`--nop 250 4 0x000000` (literal all-zero `fb0`: `D=0` and `CTRL=0`!) → still darkened!**
+  - **Boot `20:36` (fresh Android reboot → `v16`):**
+    - `--nop 250 4 0x000000` with `DSI0_CTRL = 0x132` (`ENABLE=0`, `d0_lo=d1_lo=200,000`, `FIFO=0x11551010`): **100% clean**.
+    - Restored `0x133` (`d0_lo=198,717`, `FIFO=0x11441019`, `w1c_100ms=0x11551011`, `ERR=0x00089888`) and re-ran `--nop 250 4 0x000000`: **still 100% clean!**
+  - **Takeaway:** Huge course correction — **both** the "`CTRL` byte alone" theory AND a simple "`0x132` vs `0x133`" conclusion are ruled out. `v16` exhibits **boot-to-boot / state sensitivity**: Boot `20:26` darkened on all 4 runs including all-zero `fb0`, while Boots `20:07` and `20:36` stayed clean with `DSI0_CTRL=0x133` (`20:26` ran `0x7e0000` first; `20:36` froze `0x132` first and hit `w1c_100ms=0x11551011`). Stop tweaking `eink_test.c` patterns until `DSI0`'s `status=6` / `LP0_CONTENTION` / `FIFO` errors are captured and fixed.
 
 ## Next Session Resume Checklist
-1. **E-Ink display — prove `D[15:0]` actually latches on `v16` (known-good checkpoint `out/c69-mainline-shim-v16.img` preserved untouched):**
-   - **Remove the `3–5 s` HV-on-`CTRL` neutral pause** in `scripts/eink_test.c` (only short `15–25`-frame bursts, since `--nop 15 4` is 100% clean) and test pure short `0x5555`/`0xAAAA` bursts on `mode 4` (and `mode 1` / others).
-   - **Instrument `dsi_err_worker()`** on a diagnostic branch of `v16` to capture `FIFO_STATUS`, `DLN0_PHY_ERR`, `TIMEOUT_STATUS`, `CLK_STATUS`, `LANE_STATUS`, `STATUS0` **before W1C** (pinpoint why `CONTENTION_LP0` `0x1000` and `FIFO` bits `18`/`22` fire at 90 Hz).
-   - **Disassemble stock `Image` `D[15:0]` pixel/waveform packer** (near caller `0x551db0` of `ebc_set_timing_buf_16bits_v1` `0x550e60`) and `g_ebc_transiver_ops` (`mxo_ops @ 0x1f4b8a8`).
+1. **E-Ink display on preserved `out/c69-mainline-shim-v16.img` ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)) — stop tweaking `eink_test.c` patterns until `fb0=0` is reliably clean:**
+   - Test why Boot `20:26` (ran `--nop 250 4` `0x7e0000` first!) entered the darkening state while Boots `20:07` and `20:36` stayed clean.
+   - Build diagnostic-only `v16diag` (HV OFF; never overwrite `v16.img`) capturing raw `FIFO_STATUS`, `DLN0_PHY_ERR`, `TIMEOUT_STATUS`, `CLK_STATUS`, `STATUS0`, `LANE_STATUS` inside **`dsi_error()` BEFORE W1C** (first 16 events).
+   - Sweep/test `EOT_PACKET_CTRL`, `LANE_CTRL` (`CLKLN_HS_FORCE_REQUEST`), `VID_CFG0`, `qcom,dsi-stock-phy-timings` (`live_fdt.dts:13030`) combined with `v16`'s 3 timing regs, `DCS [3a 07]` in `post_enable`, and video pause mode.
+   - **Pass gate:** `--nop 250 4 0x000000` with `DSI0_CTRL=0x133` stays **100% clean** for `2.8 s`; only then re-test `--spatial 250 1` / `mode 1` vs `mode 4`.
 2. **Hardware Recovery & Fastboot key shortcuts:** Re-verify `abl_a` `GetBootIntoModeRecovery` timing (Power hold + 5× tap) alongside the already-verified Fastboot combo (Center hold ≥ 10 s after power-on) so both recovery paths are reliably documented.
 3. **Wi-Fi association (Issue #1):** Bake static `rmtfs`, `tqftpserv`, `qrtr-lookup`, `regulatory.db*`, and Alpine `iw` + `wpa_supplicant` + `dropbear` into the bring-up `initramfs` (RAM-only `fastboot boot`) and verify `wlan0` association + DHCP + runtime MAC from `onyxconfig/mac_address`.
 4. **Power & charging safety (Issue #4):** Investigate `pm2250` SPMI charger/VADC monitoring & charge-disable control for safe continuous wall-power use.

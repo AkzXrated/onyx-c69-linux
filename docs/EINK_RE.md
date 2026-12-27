@@ -123,7 +123,9 @@ Notice bits `17..22` sit cleanly in **byte 2** of each 24-bit pixel, while the 1
 
 ### Recovered `TPS6518x` & `mxo4300` Details
 - `tps6518x_detect` (`0x763f88`): reads I2C register **`0x10`** (`REG_REVID`), returning **`0x66`** (standard TPS65185/6 family).
-- `mxo_power_ctrl` (`0x55cff0`–`0x55d0d0`): sequences `mxo4300` supply regulators and toggles `reset_gpio` (`TLMM 39`) with a **`~12.9 ms`** (`0x00c49c08` ns) delay — standard Lattice MachXO3 NVCM wake sequence! `mxo_write_reg` / `mxo_read_reg` / `mxo_write_cmd_erase` are only standard MachXO3 I2C configuration helpers.
+- `mxo_power_ctrl` (**`0x55e6d8`**, corrected from earlier `0x55cff0`; callers `0x55e3f0` probe, `0x561138` suspend, `0x5611f0` resume): calls `gpiod_direction_output_raw` (`0x51ce88`) + `gpiod_set_raw_value` (`0x51e660`/`0x51e728`) driving raw **`98=1, 37=1, 39=0→3 ms→1→3 ms`**; probe waits **`50 ms`** before I2C detection. `mxo_parse_dt` (`0x55de70..0x55e18c`) configures `gpio28` (`program_enable`) as **`GPIOD_IN`** (reads `1`). No runtime I2C config/enable registers exist on `mxo4300` (I2C is NVCM flashing/verification only).
+- `D[15:0]` pixel packer (`onyx_get_waveform_one_frame_segment_16bit`, `0x557c80..0x557e88`, using `ebc_get_fdl_pos` `0x550770` = `2116` and `ebc_get_ldl_pos` `0x5507d0` = `28`): writes `y ∈ [7, 764]`, `x ∈ [37, 292]`, stride `4` B/word (`bitspanel * 2 / 8`), packing 8 pixels/word into `byte[0] = (wf[4]<<6)|(wf[5]<<4)|(wf[6]<<2)|wf[7]` and `byte[1] = (wf[0]<<6)|(wf[1]<<4)|(wf[2]<<2)|wf[3]`, leaving `byte[2]` (control bits `17..22`) untouched.
+- Stock `twrp_dmesg_full.txt` confirms `timing_version[0]` (`v1`), `301×769@AB24` (`DRM_FORMAT_ABGR8888`, `stride=1204`), `sde_encoder_phys_vid_init: video pause mode`, and `dsi_panel_post_enable` sending `DCS [3a 07]` before `onyx_epdc_powerup()`.
 - Fallback timing struct in kernel `.data` (`0x1f499a0`): `1024×758`, `L=6, R=6, U=2, D=5, fps=85` (overridden by DTBO `ED060XH7` `L=11, R=21, U=5, D=4, hsync=17, vsync=2`).
 
 ## 8. Live Mainline `v6.19.14` Hardware Verification (2026-12-20)
@@ -136,7 +138,7 @@ Confirmed via [scripts/eink_probe.c](../scripts/eink_probe.c) (`/dev/gpiochip1` 
   - `reg 0x01` (`ENABLE`) = `0x00` (all HV rails off)
   - `reg 0x09` = `0xe4`, `0x0a` = `0x55`, `0x0b` = `0x1e`, `0x0c` = `0xe0`, `0x0d` = `0x20`
   - **Mainline note:** `drivers/regulator/tps65185.c` is **not** present in Linux `v6.19.14` (only `sy7636a`). A clean minimal `tps65185` regulator driver or userspace `i2c-dev` controller is needed.
-- **`mxo4300 @ 0x40` (I2C-0, `L18A`=1.8 V, `core_en`=98 HIGH, `prog_en`=28 HIGH, `standby`=37 HIGH, `reset`=39 0→1):**
+- **`mxo4300 @ 0x40` (I2C-0, `L18A`=1.8 V, `core_en`=98 HIGH, `standby`=37 HIGH, `reset`=39 0→1, `prog_en`=28 `GPIOD_IN` reads `1`):**
   - Lattice `READ_DEVICE_ID` (`0xE0 0x00 0x00 0x00`) returned `41 2b 40 43` → **`0x43402b41`** (exact little-endian match to stock `dmesg`!)
 - **`focaltech @ 0x08` (I2C-1):** responds natively out of the box.
 
@@ -150,11 +152,10 @@ Register `0x01` (`ENABLE`) bit definitions confirmed directly from ARM64 disasse
 - `0x40` (bit `6`): `STANDBY`
 - `0x80` (bit `7`): `ACTIVE`
 
-1. **`tps6518x_display_enable` (`0x5e99f0`):**
-   - Programs `VCOM` (`0x5e9d38`, factory value `164` / `0xa4` = `-1.64 V`).
-   - Checks/writes timing registers `0x09..0x0c` (`UPSEQ0=0xe1`, `UPSEQ1=0x00`, `DWNSEQ0=0x1e`, `DWNSEQ1=0x00`).
-   - On `C69_M_STAR` (where `gpio_pmic_powerup` = TLMM **99** is wired): drives **GPIO 99 = `1`** *(I2C-only fallback writes `reg 0x01 = (val & 0x30) | 0x0f`, then `(val & 0x3f) | 0x80`)*.
-   - Polls **`pwrgood` (GPIO 47)** in `1 ms` steps up to `max_wait × 3` (`72 ms`). *(I2C fallback checks `reg 0x0f == 0xfa`.)*
+1. **TPS6518x enable (`V3P3_EN` required!):**
+   - Programs `VCOM` (`0x5e9d38`, factory value `164` / `0xa4` = `-1.64 V`) and timing registers `0x09..0x0c` (`UPSEQ0=0xe1`, `UPSEQ1=0x00`, `DWNSEQ0=0x1e`, `DWNSEQ1=0x00`).
+   - **Critical live finding:** `reg 0x01 = 0x20` (`V3P3_EN`, switched 3.3 V logic supply to `ED060XH7` gate/source drivers) must be enabled **`5 ms` before HV** (`REG_PG = 0xfa` does **not** check `V3P3`). Tested sequence: `0x20` → `5 ms` → `GPIO 99 = 1` → `2 ms` → `0x3f` → `2 ms` → `0xbf` → poll `GPIO 47` / `reg 0x0f == 0xfa` (`11–17 ms`).
+   - *(Note: `tps6518x_display_enable` is not a symbol string in `Image`; `tps6518x_vcom_enable`/`disable` are at `0x5ea284`/`0x5ea2a0`, where `disable` masks `reg 0x01 &= 0x2f`.)*
 2. **`tps6518x_vcom_enable` / `disable` (`0x5ea224` / `0x5ea2a0`):**
    - Drives **`vcom_ctrl` (GPIO 48)** = `1` / `0` *(I2C fallback sets `0x10` / clears with `& 0x2f`)*.
 3. **`tps6518x_display_disable` (`0x5e9c48`):**
@@ -169,21 +170,11 @@ Register `0x01` (`ENABLE`) bit definitions confirmed directly from ARM64 disasse
   data = DSI_VID_CFG1_RGB_SWAP(SWAP_RGB);
   dsi_write(msm_host, REG_DSI_VID_CFG1, 0);
   ```
-- Mainline `msm` has **no** DT/panel property to enable `SWAP_GRB`. Before energizing HV rails, we must either patch `REG_DSI_VID_CFG1` to `DSI_VID_CFG1_RGB_SWAP(SWAP_GRB)` (preferred 1-line hardware match) **or** swap the R and G bytes in our timing-buffer packer so `D[15:0]` and control bits `17..22` land on the exact right `MXO4300` pins.
+- Mainline `msm` has **no** DT/panel property to enable `SWAP_GRB`. Patched locally in `dsi_host.c` behind DT property `qcom,dsi-rgb-swap-grb` (`SWAP_GRB = 4`). *(Stock uses `AB24` + `SWAP_GRB` → wire `(b1, b0, b2)` = **`mode 1`** on mainline `fb0` `XR24`.)*
 
-## 10. Remaining RE Targets
-1. `ebc_set_timing_buf_16bits_v2` (`0x551750`) — **checked:** identical 6 control bits (`17..22`); bits `16` and `23` unused.
-2. Verify `/onyxconfig/waveform/waveform.wbf` vs. the built-in kernel fallback (`320_R118_AFE001_ES133TT3P1_TC`, which names a 13.3" `ES133TT3` panel string) across other `C69` revisions. (On this unit, `onyxconfig` has **no** separate `waveform.wbf`.)
-3. Bring up mainline `CONFIG_DRM_MSM` stub `301×769 @ 90 Hz` DSI video-mode panel with HV rails OFF (`ENABLE=0x00`, GPIO 99/48 LOW), configuring `SWAP_GRB` (`4`) — **Verified live (`v6`, `DPU 0x60050000`, `/dev/dri/card0`, `/dev/fb0` `301×769` 32bpp stride `1280`, zero SMMU faults/underruns, `msm` 7 IRQs / `dsi_isr` 1 IRQ)!**
-4. Prototype a minimal standalone C/Rust DRM dumb-buffer + `/dev/i2c-0` + `/dev/gpiochip1` test (with **unconditional `TPS6518x` HV shutoff** on exit / `SIGINT` / `SIGTERM`) to drive `ED060XH7` via mainline `msm` DSI — **First live test passed (`scripts/eink_test.c`, `v6b`, 2026-12-21)!**
-   - Required `regulator-always-on;` on `pm4125_l16`, `l17`, `l18`, and `onyx-vsys` (without a kernel consumer, Linux's regulator core disabled them after init, causing I2C timeouts on `0x68`).
-   - Verified HV power-up: `GPIO 99 = 1` + `reg 0x01: 0x0f → 0x8f` → **`pwrgood OK at 13–17 ms` (`reg 0x0f = 0xfa`, `pg_gpio = 1`)**, clean shutoff (`RC=0`).
-   - Verified vertical timing math from stock `dmesg`: `pos = 602 = 2 × 301` (`V_SYNC = 2`), `num = 229,663 = 301 × 763` (`V_UP(5) + V_ACTIVE(758)`), remaining `4 × 301` (`V_DOWN = 4`), total `769` lines.
-   - **First live panel response:** raw `v` + `qcom,dsi-rgb-swap-grb` visibly changed the panel (vertical lines across splash screen; photo confirmed row-wise streaks cutting across the Star logo). All 4 byte-lane swizzles (`0=raw`, `1=R↔B`, `2=BGR→GRB`, `3=R↔G`) tested cleanly with `pwrgood = 0xfa` (`10–13 ms`) and clean shutoff (`RC=0`). Reboot to stock Android 11 restored the screen 100% cleanly (zero panel harm).
-   - **Verified live DSI/DPU clocks (`v6b`/`v7`/`v8`):** `dsi0pll = 21,413,000 Hz`, `dsi0pllbyte = 32,119,500 Hz`, `disp_cc_mdss_mdp_clk = 192,000,000 Hz`, `crtc-0 active=1`, `plane-0 XR24 301×769` (`pitch=1280`).
-   - **Verified horizontal formula from `ebc_set_timing_buf_16bits_v1` (`0x550ed8`–`0x550ee0`):** `GDCLK_LOW = left(11) - (hsync(17) >> 1) + (hsync(17) << 1) = 37`, `GDCLK_HIGH = 301 - 37 = 264` (exact match to stock `dmesg`).
-   - **Traffic mode & DCS findings (`v7`/`v8`):**
-     - `v7` (`NON_BURST_SYNCH_EVENT` + `GPIO 82` reset) triggered **`dsi_err_worker: status=5` (`DSI_ERR_STATE_TIMEOUT | DSI_ERR_STATE_FIFO`) every `11.11 ms` (`89.97 Hz`)**.
-     - `v8` (`SYNC_PULSE` + `GPIO 82` reset) dropped `dsi_err_count` back to **`1`** (one-time boot handoff).
-     - `DCS [3a 07]` returned **`-22` (`-EINVAL`)** inside `prepare()` in both `v7` and `v8`.
-   - **Next:** fix `DCS [3a 07]` delivery (check why `dsi_host` returns `-EINVAL` in `prepare()`, e.g. `enable()` / `MIPI_DSI_MSG_USE_LPM`), double-check `mxo4300` `prog_en` (GPIO 28) & `standby` (GPIO 37) run-mode polarities, and verify solid white/black fills.
+## 10. Status & Remaining RE Targets
+See [docs/DISPLAY_STATUS.md](DISPLAY_STATUS.md) for the full `v6`–`v16` test matrix and open questions ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)).
+1. **`ebc_set_timing_buf_16bits_v2` (`0x551750`)** — checked: identical 6 control bits (`17..22`); bits `16`/`23` unused. Live stock uses `timing_version[0]` (`v1`).
+2. **Waveform file** — this unit has no `/onyxconfig/waveform/waveform.wbf` (uses built-in `320_R118_AFE001_ES133TT3P1_TC`).
+3. **Mainline `DSI0` HS TX (`v16`, preserved checkpoint)** — **solved!** Added DT-gated `qcom,dsi-stock-vid-timing-regs` (`+0x0bc=0x3fd08, +0x0a4=0x10100, +0x1e4=0x1` after `dsi_sw_reset()`) + `VID_CFG0=0x9130` → **`99.39%` HS TX** (`d0_lo=496,941 / d1_lo=496,929` of `500k`), `DCS [3a 07] OK` (`prepare_prev_first = true`), `V3P3_EN = 0x20` eliminates all vertical-line HV artifacts.
+4. **Open:** `2026-12-25` live isolation **disproved "`CTRL` byte alone"** and revealed **boot-to-boot/state sensitivity** on `v16`: Boot `20:26` darkened even at `--nop 250 4 0x000000` (all-zero `fb0`), while Boots `20:07` and `20:36` stayed clean with `DSI0_CTRL=0x133` (and `0x132`). Next: capture `dsi_error()` pre-W1C (`v16diag`), fix `status=6` (`DLN0_ERR_CONTENTION_LP0` `0x1000` + `FIFO` bits `18`/`22`), and test `EOT`/`LANE_CTRL`/stock `phy-timings` (`live_fdt.dts:13030`)/`post_enable` DCS/video pause mode.
