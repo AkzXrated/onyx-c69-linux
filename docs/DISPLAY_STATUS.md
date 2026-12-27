@@ -39,8 +39,12 @@
     - **Boot 2 (`n=990`):** `fifo_b0=982`, **`fifo_b3=990`**, **`fifo_b18=990`**, **`fifo_b22=990`**, **`lp0=984`**, `phy_oth=0`, `tmo=0`, `clk=0`, `ack=0`.
     - **Boot 3 (`n=990`):** `fifo_b0=979`, **`fifo_b3=990`**, **`fifo_b18=990`**, **`fifo_b22=990`**, **`lp0=982`**, `phy_oth=0`, `tmo=0`, `clk=0`, `ack=0`.
     - **Raw `fifo` patterns:** `11cc1019` (when `lane=00001f0c` HS), `11dd1018`/`11dd1019` (when `lane=00001f0f` LP-11), and occasional `11ee1019` (`FULL` bits `17`/`21`!). That means **bit 3 (`VIDEO_MDP_FIFO_UNDERFLOW`), bits 18/22 (`DLN0/1_HS_FIFO_OVERFLOW`), AND bits 19/23 (`DLN0/1_HS_FIFO_UNDERFLOW`) are ALL firing on 100.0% (990/990) of frames!** *(Note: `0x5e9400c` stays `0` for `tmo`/`clk`/`ack`/`phy_oth`.)*
+  - **`v16diag` 3-phase `TPG=0x15` & 6-mode `SETCRTC` timing sweep (`2026-12-27`, HV strictly OFF — [docs/v16diag_timing_sweep.txt](v16diag_timing_sweep.txt)):**
+    - **3-phase `TPG=0x15` test:** normal DPU video = `+90.0 / s` (`FIFO=0x11441010`, `99.25%` HS); soft reset + `TPG=0x15` = **`+0 / s` (`FIFO=0x11001010`, `99.39%` HS)** — proving `DSI0` + `14nm PHY` + `PLL` + `301×769 @ 90 Hz` are clean on their own (`LP0` `0x00089888` still reasserted without raising `DSI_IRQ_ERROR`, `INTR=0xaa21aa00`); restoring DPU without soft reset dropped to LP-11 dead link (`0/0`, `0x11551019`); restoring DPU **with** soft reset (`INTF1_FC 0x6d5e→0x6d67` = `90 Hz`) immediately resumed `+90.0 / s` (`FIFO=0x11441019`, `99.47%` HS).
+    - **DPU `INTF1` vs `DSI0` decode:** exact mathematical match on active H/V, totals, sync pulses, and `DISPLAY_DATA_HCTL`; `INTF_PANEL_FORMAT (+0x090) = 0x00002100` (note: `BPC8=3` in `mdp_common.xml.h`, yet bits `5..0` read `0`); **`INTF_PROG_FETCH_START (+0x170) = 0x00039f00` (`307*773 + 1`, vs QCM2290 `prog_fetch_lines_worst_case = 24` lines!).**
+    - **🎉 Breakthrough — `vporch_20` eliminates the 90 Hz `DPU → DSI0` FIFO storm!** Increasing only vertical porches (`vfp=20, vbp=20, vpw=2`, `vt=811`, `clk=22407 kHz`, keeping **`width=301` and `h=2/2/2` unchanged**) yielded **`FIFO=0x11001010`**, **`ERR=0x00089888`**, **`TMO=0`**, **`95.7%` HS** (`191,379/200,000` d0_lo, `4.3%` LP-11 matching `42/811` V-blank), and **`DELTA_c69diag_n=0` over 10 s!** (Widths `300`/`302` still hit `900/10 s`, `w304` dropped to LP-11 dead link, `hporch_20` hit LP-11 + `255,060/10 s` storm.) Step 3 (start-order test) was skipped because `vporch_20` passed.
 - **Open issues (tracked in [Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):**
-  - Every `DSI0` frame hits **both overflow and underflow** on `VIDEO_MDP_FIFO` (bits `0`/`3`) and both data-lane HS FIFOs (bits `18`/`19`/`22`/`23`), plus `DLN0_ERR_CONTENTION_LP0` (`0x1000`, `~99%`).
+  - At stock `v=2/2/2` (`6` blanking lines vs QCM2290 `prog_fetch_lines_worst_case = 24`), every `DSI0` frame hits **both overflow and underflow** on `VIDEO_MDP_FIFO` (bits `0`/`3`) and both data-lane HS FIFOs (bits `18`/`19`/`22`/`23`), plus `DLN0_ERR_CONTENTION_LP0` (`0x1000`, `~99%`). **`vporch_20` clears every FIFO error with HV off**, but has **not yet been tested with HV on** or checked for `INTF1_FC` / `MXO4300` tolerance.
   - `BLLP_POWER_STOP` (`0x1000`: `0x9130` or `0x1130`) is required for `W=301` HS TX (`0x8130` and `0x0130` drop to `0/150k`). `CLKOUT=0x0e36` gave identical HS TX (`148,907/150k`) to `0x0918`.
   - Clean solid black/white fill not achieved yet.
 - **Safety & pass-gate rules (updated `2026-12-27`):**
@@ -170,22 +174,23 @@ Under mainline `/dev/fb0` (`XR24`, memory `[B, G, R, X]`):
 | `v16` Boot `20:26` (`2026-12-25`) | `--nop 250 4` → `--spatial 250 1` → `--nop 250 4 0x0e0000` → **`--nop 250 4 0x000000`** | 90 Hz `status=6` (`0x11441019`, `ERR=0x89888`) | **`OK`** | Right `~20%` → **100% full screen** (no 3 bands, `STAR` black) → **darker (`0x0e0000`, no OE/LE)** → **darker still (`0x000000`, ALL-ZERO `fb0`!)** |
 | `v16` Boot `20:36` (`2026-12-25`) | `DSI0_CTRL = 0x132` then `0x133` + `--nop 250 4 0x000000` | `0x132` frozen; `0x133` `90 Hz` `status=6` | **`OK`** | **Both 100% clean** (confirms boot-to-boot/state sensitivity across `20:07` clean, `20:26` darkened even at `fb0=0`, `20:36` clean!) |
 | `v16diag` (`2026-12-27`, HV OFF) | Pre-W1C capture in `dsi_error()` across 3 fresh boots ([v16diag_3boot_log.txt](v16diag_3boot_log.txt)) | 90 Hz `status=6` (`status=4` when LP-11) | **`OK`** | **All 3 boots identical (`n=990`):** `fifo_b3=990`, `fifo_b18=990`, `fifo_b22=990`, `fifo_b0=978..982`, `lp0=980..984`, `tmo=clk=ack=phy_oth=0`; raw `fifo` = `11cc1019`/`11dd1018`/`11ee1019` |
+| `v16diag` `TPG=0x15` (`2026-12-27`, HV OFF) | 3-phase DPU vs soft-reset `TPG=0x15` vs DPU ([v16diag_timing_sweep.txt](v16diag_timing_sweep.txt)) | `TPG`: **`0 / s`**; DPU: `90 / s` | **`OK`** | `TPG=0x15`: **`FIFO=0x11001010`, `99.39%` HS, `+0/s`** (`LP0` `0x89888` benign); restoring DPU w/ soft reset resumed `90/s` (`0x11441019`) |
+| `v16diag` `SETCRTC` sweep (`2026-12-27`, HV OFF) | `ctrl`, `w300/302/304`, `hporch_20`, **`vporch_20`** ([v16diag_timing_sweep.txt](v16diag_timing_sweep.txt)) | **`vporch_20`: `0 / 10 s`** (`ctrl`/`w300`/`w302`: `900–990`; `hporch_20`: `255k`) | **`OK`** | **`vporch_20` (`v=20/2/20`, `301` wide, `h=2/2/2`):** **`FIFO=0x11001010`, `95.7%` HS, `DELTA=0`!** *(HV not yet tested)* |
 | Reboot to Android | `reboot -f` | N/A | N/A | Screen clears back to 100% normal in `~18 s` |
 
 ---
 
-## 8. Decisive Next Steps (Stop Tweaking `eink_test` Patterns!)
+## 8. Decisive Next Steps (Test `vporch_20` Safely!)
 
-1. **Reproduce & isolate the boot-to-boot `DSI0` state difference (HV OFF first):**
-   - Compare why Boot `20:26` darkened even with `fb0 = 0x00000000` (right after `0x7e0000` ran first!) while Boots `20:07` and `20:36` stayed clean with `DSI0_CTRL=0x133`. *(Notice: on `20:26`, `--nop 250 4` with `0x7e0000` ran FIRST and triggered darkening; on `20:36`, `0x132` ran first and left `w1c_100ms=0x11551011`!)*
-2. **Diagnostic-only `v16diag` (HV OFF; never overwrite `v16.img`!):**
-   - Capture raw `FIFO_STATUS`, `DLN0_PHY_ERR`, `TIMEOUT_STATUS`, `CLK_STATUS`, `STATUS0`, `LANE_STATUS` in a ring buffer inside **`dsi_error()` BEFORE W1C** (first `16` errors) to separate `DLN0_ERR_CONTENTION_LP0` (`0x1000`) from `DLN0/1_HS_FIFO_OVERFLOW` (`0x00440000`).
-   - *(Note: `0x5e94140` MISR read `0x902c11b4` at boot and reset to `0xffffffff` when `+0x0a4` was cleared; `+0x1e4=1` didn't re-arm it.)*
-3. **Kill `status=6` / verify real `DSI0` wire integrity (HV OFF first):**
-   - Sweep `EOT_PACKET_CTRL (+0x0cc)`, `LANE_CTRL (+0x0ac`, `CLKLN_HS_FORCE_REQUEST`), `VID_CFG0` (`0x9130`/`0x1130`), and `qcom,dsi-stock-phy-timings` (`live_fdt.dts:13030`) combined with `v16`'s 3 timing regs (never tested together with working HS TX!).
-   - Move `DCS [3a 07]` into `dsi_panel_post_enable` (after video starts, matching `twrp_dmesg_full.txt`).
-   - Test stopping/pausing video between updates (matching stock `video pause mode`).
-4. **Pass gate before testing `0x5555`/`0xAAAA` again:** `--nop 250 4 0x000000` (all-zero `fb0` with `DSI0_CTRL=0x133`) must leave a clean splash **100% untouched** for `2.8 s`. Only then re-test `--spatial 250 1` / `mode 1` vs `mode 4`.
+1. **Sanity-check `vporch_20` with HV OFF first:**
+   - Verify `INTF1_FC (+0x0ac)` advances at `~90 Hz` (and `INTR`/`MASK` remain enabled) during `vporch_20`, confirming the panel link isn't silently stalled or masked.
+   - Inspect why `INTF_PANEL_FORMAT (+0x090)` reads `0x00002100` (bits `5..0` = `0`, despite `BPC8 = 3` in `mdp_common.xml.h`).
+2. **Test `vporch_20` under the strict two-part pass gate (on the *same* boot, short HV runs only):**
+   - Apply `vporch_20` (`vfp=20, vbp=20, vpw=2`, keeping `width=301`, `h=2/2/2` — or bake into a new `v17` image, **preserving `out/c69-mainline-shim-v16.img` untouched**).
+   - **Pass gate:** `--live 15 1` visibly changes the screen, **followed by** short zeros leaving it untouched. Only run `250`-frame zeros after the first part passes, and abort at first darkening.
+3. **If `vporch_20` still shows artifacts or misses pixels:**
+   - Check minimum working `vfp`/`vbp` (vs `prog_fetch_lines_worst_case = 24`) and whether `MXO4300` handles extra V-blanking lines cleanly.
+   - Test `qcom,dsi-stock-phy-timings` (`live_fdt.dts:13030`) combined with `v16`'s 3 timing regs, `EOT_PACKET_CTRL (+0x0cc)`, `LANE_CTRL (+0x0ac)`, `DCS [3a 07]` in `post_enable`, and video pause mode.
 
 ---
 

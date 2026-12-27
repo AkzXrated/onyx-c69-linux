@@ -207,13 +207,28 @@
     - Boot 2: `fifo_b0=982 fifo_b3=990 fifo_b18=990 fifo_b22=990 lp0=984 phy_oth=0 tmo=0 clk=0 ack=0`
     - Boot 3: `fifo_b0=979 fifo_b3=990 fifo_b18=990 fifo_b22=990 lp0=982 phy_oth=0 tmo=0 clk=0 ack=0`
   - **Major finding:** raw `FIFO_STATUS` is `11cc1019` (HS, `lane=00001f0c`), `11dd1018`/`11dd1019` (LP-11, `lane=00001f0f`), and occasional `11ee1019` (`FULL` bits `17`/`21`). **`VIDEO_MDP_FIFO_UNDERFLOW` (bit 3) AND `DLN0/1_HS_FIFO_OVERFLOW` (bits 18/22) AND `DLN0/1_HS_FIFO_UNDERFLOW` (bits 19/23) fire on 990/990 frames!**
+- **3-phase `TPG=0x15` isolation test on `v16diag` (HV strictly OFF — [docs/v16diag_timing_sweep.txt](v16diag_timing_sweep.txt)):**
+  - Phase 1 (normal DPU video, 10 s): `d0_lo=198,435→198,498`, `d1_lo=198,437→198,502` (`99.25%` HS), `FIFO=0x11441010`, `ERR=0x00088888`, `INTR=0xa920aa00`/`0xaa20aa00`, **`+90.0 / s`** (`n=22320→23220`: `b0=+897`, `b3=+900`, `b18=+900`, `b22=+900`, `lp0=+898`).
+  - Phase 2 (soft reset + `TPG=0x15`, 10 s): `d0_lo=198,670→198,772`, `d1_lo=198,672→198,771` (`99.39%` HS), **`FIFO=0x11001010` (clean!)**, `ERR=0x00089888` (`LP0` bit 12 still reasserts without triggering `DSI_IRQ_ERROR`), `INTR=0xaa21aa00`, **`+0 / s`** (`n` stayed `23220`).
+  - Phase 3a (TPG off, no soft reset, 10 s): `d0_lo=0, d1_lo=0` (`0x1f0f` LP-11 dead link), `FIFO=0x11551019`, 1 callback at `270.945 s`.
+  - Phase 3b (soft reset + TPG off, 5 s): `d0_lo=198,917→198,947`, `d1_lo=198,919→198,945` (`99.47%` HS), `FIFO=0x11441019`, `ERR=0x00089888`, `INTF1_FC 0x6d5e→0x6d67` (`90 Hz`), **`+90.0 / s`** (`n=23220→23760`).
+  - **Conclusion:** `DSI0` + `14nm PHY` + `PLL` + `301×769 @ 90 Hz` are clean on their own; the 90 Hz FIFO storm is strictly in the `DPU → DSI0` handoff.
+- **DPU `INTF1` vs `DSI0` decode & 🎉 6-mode `SETCRTC` sweep breakthrough (HV strictly OFF — [docs/v16diag_timing_sweep.txt](v16diag_timing_sweep.txt)):**
+  - `INTF1 (0x5e6b800)` matches `DSI0_CTRL (0x5e94000)` on active H/V, totals, sync pulses, and `DISPLAY_DATA_HCTL`. Notable values: `INTF_PANEL_FORMAT (+0x090) = 0x00002100` (`BPC8=3` in `mdp_common.xml.h`, yet bits `5..0` read `0`); `INTF_PROG_FETCH_START (+0x170) = 0x00039f00` (`307*773 + 1`, vs QCM2290 `prog_fetch_lines_worst_case = 24` lines!).
+  - 6-mode direct DRM `SETCRTC` sweep (10 s each, `200k` polls):
+    - `ctrl_301x769_p2` (`ht=307, vt=775, clk=21413 kHz`): `d0/d1=198,514/198,517`, `FIFO=0x11441010`, `DELTA=990`.
+    - `w300_769_p2` (`ht=306, vt=775, clk=21343 kHz`): `d0/d1=198,506/198,498`, `FIFO=0x11441010`, `DELTA=900`.
+    - `w302_769_p2` (`ht=308, vt=775, clk=21483 kHz`): `d0/d1=198,495/198,497`, `FIFO=0x11441010`, `DELTA=900`.
+    - `w304_769_p2` (`ht=310, vt=775, clk=21622 kHz`): `d0/d1=0/0` (LP-11 dead link), `FIFO=0x11551019`, `DELTA=0`.
+    - `hporch_20` (`h=20/2/20, ht=343, vt=775, clk=23924 kHz`): `d0/d1=0/0` (LP-11 dead link), `FIFO=0x11dd1011`, `DELTA=255,060` (`~25.5k/s` storm).
+    - **`vporch_20` (`301×769, h=2/2/2, v=20/2/20, ht=307, vt=811, clk=22407 kHz`): `d0/d1=191,379/191,383` (`95.7%` HS, `4.3%` LP-11 matching `42/811` V-blank!), `FIFO=0x11001010` (CLEAN!), `ERR=0x00089888`, `TMO=0`, `DELTA_c69diag_n=0`!**
+  - Step 3 (start-order test: stop `INTF1` → DSI soft-reset → start `INTF1`) skipped because `vporch_20` passed.
 
 ## Next Session Resume Checklist
-1. **E-Ink display on preserved `out/c69-mainline-shim-v16.img` ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)) — stop tweaking `eink_test.c` patterns until `fb0=0` is reliably clean:**
-   - Test why Boot `20:26` (ran `--nop 250 4` `0x7e0000` first!) entered the darkening state while Boots `20:07` and `20:36` stayed clean.
-   - Build diagnostic-only `v16diag` (HV OFF; never overwrite `v16.img`) capturing raw `FIFO_STATUS`, `DLN0_PHY_ERR`, `TIMEOUT_STATUS`, `CLK_STATUS`, `STATUS0`, `LANE_STATUS` inside **`dsi_error()` BEFORE W1C** (first 16 events).
-   - Sweep/test `EOT_PACKET_CTRL`, `LANE_CTRL` (`CLKLN_HS_FORCE_REQUEST`), `VID_CFG0`, `qcom,dsi-stock-phy-timings` (`live_fdt.dts:13030`) combined with `v16`'s 3 timing regs, `DCS [3a 07]` in `post_enable`, and video pause mode.
-   - **Pass gate:** `--nop 250 4 0x000000` with `DSI0_CTRL=0x133` stays **100% clean** for `2.8 s`; only then re-test `--spatial 250 1` / `mode 1` vs `mode 4`.
+1. **E-Ink display — validate `vporch_20` ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):**
+   - **HV OFF sanity check:** confirm `INTF1_FC (+0x0ac)` advances at `~90 Hz` (and `INTR`/`MASK` remain enabled) during `vporch_20`; investigate why `INTF_PANEL_FORMAT (+0x090)` reads `0x00002100` (bits `5..0` = `0`).
+   - **Strict two-part pass gate (same boot, short HV runs only):** test `vporch_20` (`v=20/2/20`, keeping `width=301`, `h=2/2/2`; bake into a new `v17` while keeping `out/c69-mainline-shim-v16.img` untouched). Require `--live 15 1` to visibly change the screen, **followed by** short zeros leaving it untouched before any `250`-frame zero run.
+   - If still not rendering cleanly: check minimum `vfp`/`vbp` (vs `prog_fetch_lines_worst_case = 24`), `qcom,dsi-stock-phy-timings` (`live_fdt.dts:13030`) with `v16`'s 3 timing regs, `EOT_PACKET_CTRL`, `LANE_CTRL`, `DCS [3a 07]` in `post_enable`, and video pause mode.
 2. **Hardware Recovery & Fastboot key shortcuts:** Re-verify `abl_a` `GetBootIntoModeRecovery` timing (Power hold + 5× tap) alongside the already-verified Fastboot combo (Center hold ≥ 10 s after power-on) so both recovery paths are reliably documented.
 3. **Wi-Fi association (Issue #1):** Bake static `rmtfs`, `tqftpserv`, `qrtr-lookup`, `regulatory.db*`, and Alpine `iw` + `wpa_supplicant` + `dropbear` into the bring-up `initramfs` (RAM-only `fastboot boot`) and verify `wlan0` association + DHCP + runtime MAC from `onyxconfig/mac_address`.
 4. **Power & charging safety (Issue #4):** Investigate `pm2250` SPMI charger/VADC monitoring & charge-disable control for safe continuous wall-power use.
