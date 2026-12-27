@@ -52,7 +52,7 @@ Because mainline Linux already has:
 | Mainline I2C probe: `focaltech@08`, `TPS6518x@68` (`0x66`), `MXO4300@40` (`0x43402b41`) | **Verified live** |
 | **Mainline Wi-Fi (`ath10k_snoc` + `qcom_q6v5_pas` + `rmtfs -r` + `tqftpserv` → `wlan0` UP)** | **Verified live** |
 | Internal-eMMC Alpine / Nura (formerly postmarketOS) `aarch64` rootfs | Planned (after Wi-Fi, power safety & display) |
-| Mainline `pm2250` charger / battery monitor (`qpnp-smblite` / `qpnp-qg-lite` not in-tree) | Needs driver/SPMI |
+| **Mainline `pm2250` ADC5 telemetry & `SMBLite` charge-hold (`v20`, `0x1046` bit 0)** | **Verified live** |
 | **Mainline DRM/DSI (`CONFIG_DRM_MSM=y`, `v18` `v=20/2/20 @ 21413 kHz`, post-enable `DSI0` resync)** | **Verified live (3/3 boots)** |
 | **🎉 E-Ink `758×1024` vblank DRM UI card, crisp text, checkerboards & 1-bit partial updates (`v18`)** | **Verified live** |
 | WBF greyscale engine, idle video pause & crash-safe HV daemon/driver ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)) | Next |
@@ -72,7 +72,7 @@ Because mainline Linux already has:
 **Still open (how to help):**
 - **Wi-Fi completion:** `regulatory.db`, staging factory MAC from `onyxconfig/mac_address` at runtime, `wpa_supplicant`/DHCP association tests.
 - **E-Ink polish ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):** multi-frame WBF greyscale engine, idle video pause / safe HV power-down (`500 ms`), and wrapping `TPS6518x` safely into a minimal kernel driver or daemon.
-- **Power management:** Mainline `pm2250` / `pm4125` battery monitoring and charging control (for safe continuous wall-power use).
+- **Power & charging safety:** `pm4125_adc` (`qcom,spmi-adc5` @ `0x3100`) and minimal `onyx-c69-smblite-chg` (`0x1046` bit 0 charge-hold keeping `USBIN` active) are live on `v20`; [scripts/charge_hold.sh](scripts/charge_hold.sh) adds hysteresis (`3.95 V` / `3.75 V`) + thermal cutoff. Fuel-gauge SoC / long-term soak testing still open.
 - **Internal eMMC rootfs:** Designing a clean Alpine `aarch64` / Nura (formerly postmarketOS) layout on `mmcblk0` while preserving bootloader, radio, and calibration partitions.
 - **Hardware revision reports:** Testing on other `C69` batches (eMMC vendor/capacity, `VCOM`, touch/FPGA IDs, `dtbo` differences).
 

@@ -1,0 +1,27 @@
+diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
+index 92f9f7aae..39a2dd81d 100644
+--- a/drivers/power/supply/Kconfig
++++ b/drivers/power/supply/Kconfig
+@@ -1132,4 +1132,13 @@ config FUEL_GAUGE_MM8013
+ 	  the state of charge, temperature, cycle count, actual and design
+ 	  capacity, etc.
+ 
++config CHARGER_ONYX_C69_SMBLITE
++	tristate "Onyx Boox C69HD PM2250 SMBLite charge-hold driver"
++	depends on REGMAP_SPMI
++	depends on IIO
++	help
++	  Minimal SMBLite charge-hold and telemetry driver for PM2250 on
++	  Onyx Boox C69HD. Exposes charging_enabled (0x1046 bit 0) while
++	  keeping USBIN active so wall power feeds VPH_PWR without cycling.
++
+ endif # POWER_SUPPLY
+diff --git a/drivers/power/supply/Makefile b/drivers/power/supply/Makefile
+index 4b79d5abc..843836913 100644
+--- a/drivers/power/supply/Makefile
++++ b/drivers/power/supply/Makefile
+@@ -128,3 +128,4 @@ obj-$(CONFIG_CHARGER_SURFACE)	+= surface_charger.o
+ obj-$(CONFIG_BATTERY_UG3105)	+= ug3105_battery.o
+ obj-$(CONFIG_CHARGER_QCOM_SMB2)	+= qcom_smbx.o
+ obj-$(CONFIG_FUEL_GAUGE_MM8013)	+= mm8013.o
++obj-$(CONFIG_CHARGER_ONYX_C69_SMBLITE) += onyx-c69-smblite-chg.o

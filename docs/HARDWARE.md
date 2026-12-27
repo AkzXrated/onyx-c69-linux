@@ -40,7 +40,7 @@ All details below were verified directly on live hardware (Android 11 ADB + RAM-
 | USB Controller | `ssusb@4e00000` (`snps,dwc3`, `maximum_speed: super-speed`) |
 | Main PMIC | `qcom,pm2250-spmi` (`qpnp-smblite` charger, `qpnp,qg` fuel gauge) |
 | Battery | `5767524_ONYX_C69_Ganfeng_3000mAH_PM4125`, `charge_full = 3,012 mAh`, `charge_full_design = 2,983 mAh` (~100% health) |
-| Charge Control Sysfs | `/sys/class/power_supply/battery/input_suspend` (0/1), `charge_control_limit`, `constant_charge_current_max` (2.1 A), `recharge_soc`, `set_ship_mode` |
+| Charge Control Sysfs | Stock: `/sys/class/power_supply/battery/input_suspend` (0/1), `charge_control_limit`, `constant_charge_current_max` (2.1 A), `recharge_soc`, `set_ship_mode`. Mainline (`v20`): `/sys/class/power_supply/onyx-c69-charger/charging_enabled` toggles `SMBLite` `0x1046` bit 0 while keeping `USBIN_CMD_IL` (`0x1340`) = `0x00` so wall power feeds `VPH_PWR` directly; `pm4125_adc` (`adc@3100`, `qcom,spmi-adc5`) provides `vbat_sns`, `vph_pwr`, `usb_in_v_div_16`, `chg_temp`, and `die_temp`. |
 | Frontlight | **Not populated** (`lm3630a @ 0x38` on I2C1 fails probe with `-107`) |
 | Early UART | `ttyMSM0,115200n8`, `earlycon=msm_geni_serial,0x4a90000` |
 

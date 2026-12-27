@@ -28,9 +28,10 @@ The Onyx Boox `C69_M_STAR` runs on Qualcomm `QCS2290` / Scuba IoT (`qcm2290` / `
 4. **Wi-Fi (`ath10k_snoc`) — Bring-up verified, association next**
    - Verified live: `remoteproc_mpss` (`qcom/qcm2290/modem.mdt`) + read-only `rmtfs -r` + `tqftpserv` + `ath10k_snoc` loads `wlanmdsp.mbn` + `bdwlan.bin` from `modem_a` and registers `wlan0` (`UP_RC=0`).
    - Next: stage `regulatory.db`, set factory MAC from `onyxconfig/mac_address` at runtime (never commit to git), and test `wpa_supplicant` + DHCP association.
-5. **Power & charging safety — Open**
-   - `qpnp-smblite` and `qpnp-qg-lite` are **not** in-tree in mainline `v6.19.14` (`/sys/class/power_supply` is empty).
-   - Investigate `pm2250` SPMI charger/VADC monitoring and charge-disable control before running unattended on continuous wall power.
+5. **Power & charging safety — Charge-hold verified live (`v20`)**
+   - `pm4125_adc` (`adc@3100`, `qcom,spmi-adc5`, `v19`) works out-of-the-box with zero C patches (`vref_1p25 = 1.2500 V`, `vbat_sns`, `vph_pwr`, `usb_in_v_div_16`, `chg_temp`, `die_temp`).
+   - Added minimal standalone [patches/onyx-c69-smblite-chg.c](../patches/onyx-c69-smblite-chg.c) (`v20`) exposing `/sys/class/power_supply/onyx-c69-charger/charging_enabled` backed by `SMBLite` `CHGR_CHARGING_ENABLE_CMD` (`0x1046` bit 0, verified from stock `smblite_lib_chg_disable_vote_callback()`). Clearing bit 0 stops battery charging cleanly (`0x1006: 0x83 → 0x87`, `0x1007: 0x19 → 0x00`) while keeping `USBIN_CMD_IL` (`0x1340`) at `0x00` so wall power feeds `VPH_PWR` directly without cycling the cell.
+   - Added [scripts/charge_hold.sh](../scripts/charge_hold.sh) (`3.95 V` disable / `3.75 V` re-enable, `65 °C` `chg_temp` cutoff, RAM log). Remaining: rebuild `v20` with the `IIO_VAL_INT` `temp` return-value fix and run a 24 h soak test alongside Wi-Fi + idle display gating.
 6. **Display (Track 2 integration) — Verified live (`v18`, 3/3 fresh boots!)**
    - **Done:** `CONFIG_DRM_MSM=y` (`v=20/2/20 @ 21413 kHz`, `FIFO=0x11001010`, `0` ongoing errors), `qcom,dsi-rgb-swap-grb`, `qcom,dsi-stock-vid-timing-regs`, `qcom,dsi-t-clk-post/pre` (`0x0e`/`0x36`), kernel post-enable `LP-11 → DSI_SOFT_RESET → HS` resync (`v18` **3/3 fresh boots** passed solid black→white + clean `--zero 15`), `TPS6518x V3P3_EN`, and tearing-free double-buffered `ABGR8888` vblank page flips (`scripts/eink_drm_flip.c`, `4 px/word` in `byte[0]`, shift `6,4,2,0`).
    - **Remaining ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):** 1-bit DU partial updates, multi-frame WBF greyscale engine, idle video pause / safe HV power-down, and a minimal kernel `tps65185` driver (or watchdog-safe daemon).

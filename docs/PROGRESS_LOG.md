@@ -250,12 +250,29 @@
   - **3/3 fresh Android→fastboot→RAM boots PASSED** with zero manual pokes (`FIFO=0x11001010`, `95.6–95.7%` HS, `TMO=0`, `CLKOUT=0x0e36`, 1–3 transient `status=6` on reset only, **`0` ongoing errors**): every boot flashed **solid BLACK → solid WHITE** on `--live 15` and stayed **100% untouched WHITE** on `--zero 15`!
   - **🎉 First full mainline Linux UI dashboard card & partial updates ([scripts/eink_ui_demo.c](../scripts/eink_ui_demo.c)):** `--demo 12` rendered crisp inverted `ONYX C69HD / MAINLINE LINUX 6.19.14` header, 5 status rows, progress bar, `1px/2px/4px/8px` checkerboards, and **5 spotless zero-flash 1-bit DU partial updates (`00/05 → 05/05`)** with zero ghosting, zero tearing, `0` new DSI errors, and HV safely OFF between ticks!
 
+## 2026-12-27 — Session 8: Mainline `PM2250` ADC5 (`v19`) & `SMBLite` Charge-Hold Driver (`v20`) Verified Live
+
+- **SoC idle & interconnect audit (on `v18`):**
+  - Confirmed `ARM_PSCI_CPUIDLE`, `QCOM_RPMPD`, `INTERCONNECT_QCOM_QCM2290`, `QCOM_SPMI_ADC5`, `QCOM_SPMI_TEMP_ALARM`, `IIO`, `POWER_SUPPLY`, and `QCOM_WDT` are already `=y`.
+  - `cpuidle`: `state0` (`ARM WFI`) `2.07 s` vs `state1` (`power-collapse`) `8,434 s` (**99.97% deep sleep**). All 10 thermal zones read `37.9–39.5 °C`.
+  - Open power leak noted for later: `interconnect_summary` shows `mas_anoc_snoc` and `mas_bimc_snoc` pinned at `INT_MAX` (`2,147,723,647`).
+- **`v19` — `pm4125_adc` (`qcom,spmi-adc5` @ `0x3100`) live first try (DT-only, zero kernel C edits):**
+  - Added `pm4125_adc: adc@3100` to [dts/qcs2290-onyx-c69.dts](../dts/qcs2290-onyx-c69.dts) with `ref_gnd` (`0x00`), `vref_1p25` (`0x01`), `die_temp` (`0x06`), `usb_in_v_div_16` (`0x08`), `chg_temp` (`0x09`), `vph_pwr` (`0x83`), `vbat_sns` (`0x84`).
+  - Verified live: `vref_1p25 = 1,250,021 µV`, `ref_gnd = 129 µV`, `vbus = 4.81 V`, `vbat = 3.924 V`, `vph_pwr = 3.941 V`, `die_temp = 41.3 °C`, `chg_temp = 57.3 °C` (actively charging with `0x1046=0x01`).
+  - Disassembled stock `smblite_lib_chg_disable_vote_callback()` (`0x98f158`) and `smblite_lib_get_prop_batt_status()` (`0x98a540`): confirmed **`0x1046` bit 0** = `CHGR_CHARGING_ENABLE_CMD` (`1`=enable, `0`=disable while leaving `0x1340` `USBIN_CMD_IL` active) and `0x1006 & 0x07` status map (`1..4` = Charging, `0`/`5` = Full).
+- **`v20` — Minimal standalone [onyx-c69-smblite-chg.c](../patches/onyx-c69-smblite-chg.c) verified live (RAM-only):**
+  - First-try probe: `PM2250 SMBLite ready (0x1046=0x01, charging=1)`; exposed `/sys/class/power_supply/onyx-c69-charger/{online,status,voltage_now,temp,charging_enabled,charge_status_raw}`.
+  - **Live `0x1046` bit 0 toggle & 60 s hold test:**
+    - Baseline (`en=1`): `Charging`, `1006=0x83 1007=0x19 1046=0x01 1306=0x01 1340=0x00`, `vbat=3.926 V`, `vph=3.953 V`, `vbus=4.805 V`, `chg_t=57.6 °C`, `die_t=41.6 °C`.
+    - Disable (`en=0`, `T+1s → T+60s`): `Not charging`, **`1006=0x87 1007=0x00 1046=0x00 1306=0x01 1340=0x00`**, `vbat` relaxed & flattened (`3.871 → 3.860 V`), **`vph=3.965 V` (+105 mV above `vbat` — wall power feeding system directly!)**, `vbus` rose to `4.985 V`, `chg_t` dropped **`57.6 → 54.9 °C` (-2.7 °C)**, `die_t` dropped **`41.6 → 40.0 °C` (-1.6 °C)**.
+    - Resume (`en=1`, `+3s`): cleanly returned to `Charging`, `1006=0x83 1007=0x19 1046=0x01`, `vbat=3.926 V`, `vbus=4.806 V`, `chg_t=56.4 °C`.
+    - Left tablet in safe hold (`en=0`).
+  - Caught & fixed `IIO_VAL_INT` (`1`) return-value bug in `onyx_c69_chg_read_iio()` that made `power_supply/temp` read `0` (fixed in source & compile-verified; ready for next image build).
+  - Added [scripts/charge_hold.sh](../scripts/charge_hold.sh) (`3.95 V` disable / `3.75 V` re-enable, `65 °C` `chg_temp` / `75 °C` `die_temp` cutoff, RAM-only log).
+
 ## Next Session Resume Checklist
-1. **E-Ink display polish ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):**
-   - Add idle video pause / safe HV power-down (`500 ms` delay) + crash-safe `TPS6518x` kernel driver or watchdog daemon.
-   - Optionally add multi-frame WBF greyscale (4/16-level GC16) & test `22407 kHz` (`90 Hz`).
-   - Verify `blank 4 → 0` recovery on `v18` with auto-resync.
-2. **Hardware Recovery & Fastboot key shortcuts:** Re-verify `abl_a` `GetBootIntoModeRecovery` timing (Power hold + 5× tap) alongside the already-verified Fastboot combo (Center hold ≥ 10 s after power-on) so both recovery paths are reliably documented.
-3. **Wi-Fi association (Issue #1):** Bake static `rmtfs`, `tqftpserv`, `qrtr-lookup`, `regulatory.db*`, and Alpine `iw` + `wpa_supplicant` + `dropbear` into the bring-up `initramfs` (RAM-only `fastboot boot`) and verify `wlan0` association + DHCP + runtime MAC from `onyxconfig/mac_address`.
-4. **Power & charging safety (Issue #4):** Investigate `pm2250` SPMI charger/VADC monitoring & charge-disable control for safe continuous wall-power use.
+1. **Wi-Fi association & SSH hardening (Priority 1):** Stage `regulatory.db*`, runtime MAC from `onyxconfig/mac_address`, `wpa_supplicant` + DHCP, `dropbear` SSH (remove `usb_shd.c` before LAN), and `iw dev wlan0 set power_save on`.
+2. **Power & charging soak (Priority 2 follow-up):** Rebuild image with the `IIO_VAL_INT` `temp` fix; wire `scripts/charge_hold.sh` into initramfs/userspace.
+3. **Display idle sleep & polish ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):** Implement `MXO4300` power-off in `unprepare()`, blank CRTC between updates, remove temporary `regulator-always-on;` flags once consumers own rails, plus optional WBF greyscale / `TPS6518x` daemon.
+4. **SoC bus leak & hardening:** Investigate why `mas_anoc_snoc`/`mas_bimc_snoc` are pinned at `INT_MAX`, add `syscon-reboot-mode` (so `reboot bootloader` works), add `/dev/watchdog0` feeder, and run a 24 h RAM soak test.
 5. **Internal eMMC rootfs:** Only after items 1–4 pass in RAM, plan the **internal eMMC (`mmcblk0`)** **Alpine `aarch64` / Nura (formerly postmarketOS)** rootfs layout (keeping `modem_a`, `onyxconfig`, `persist`, `dtbo_a/b`, and all `xbl_*`/`abl_*`/`tz_*`/`rpm_*` partitions untouched).
