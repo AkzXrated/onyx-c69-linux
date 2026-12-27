@@ -6,9 +6,16 @@
 
 ---
 
-## 1. Current Status & Key Findings (`v16` Checkpoint)
+## 1. Current Status & Key Findings (`v17diag` Milestone — Solid Black→White Achieved!)
 
-- **Known-good checkpoint preserved:** `out/c69-mainline-shim-v16.img` (untouched).
+- **Known-good checkpoints preserved:** `out/c69-mainline-shim-v16.img` (untouched) and **`out/c69-mainline-shim-v17diag.img`** (first clean solid black→white + clean `--zero`!).
+- **🎉 FIRST SOLID BLACK-THEN-WHITE FILL ON MAINLINE LINUX `v6.19.14` (`2026-12-27`):**
+  - **Root cause found & fixed:** stock `vfp=2, vbp=2, vpw=2` leaves only `6` vertical blanking lines, below QCM2290 DPU's `prog_fetch_lines_worst_case = 24` lines (`dpu_6_5_qcm2290.h:89`), causing `VIDEO_MDP_FIFO` + `DLN0/1_HS_FIFO` overflow/underflow on **990/990 frames**.
+  - **Fix in `panel-onyx-c69-stub.c` (`v17diag`):** raised only vertical porches to **`vfp=20, vbp=20, vpw=2` (`vtotal=811`)** while keeping stock horizontal geometry (`h=301+2+2+2=307`) and stock link/line rate (**`21,413 kHz` ≈ `86.0 Hz`**).
+  - **HV-off 60 s verification:** `Sent LP DCS [3a 07] OK`, zero `low vbp+vfp` warning, `dsi0pll = 21,413,000 Hz`, `dsi0pllbyte = 32,119,500 Hz`, `ACT_H=0x01310004`, `ACT_V=0x03170016`, `TOT=0x032a0132`, `INTF1 VPER=0x0003cc91`, `PFETCH=0x0003ca2c`, `FMT=0x00002100`, **`FIFO=0x11001010`**, `TMO=0`, `INTR=0xaa21aa00`, `MASK=0x13ff3be0`, **`95.4–95.6%` HS TX** (`d0_lo=190,803→191,240`, `d1_lo=190,791→191,249`), `INTF1_FC` advancing cleanly (`0x0738 → 0x078d` in 1 s → `0x1156` at 30 s → `0x1b75` at 60 s ≈ `86.3 Hz`), **ZERO `dsi_err_worker` / ZERO `c69diag` errors for 60+ s!**
+  - **Strict two-part HV pass gate (same boot, `rc=0` on both, still `0` errors after both):**
+    1. **`--live 15 1`** (`mode 1` = exact stock `AB24 + SWAP_GRB` byte order, `pwrgood OK at 18 ms`, `01=3f 07/08=00 0f=fa`): **100% solid BLACK screen, then 100% solid WHITE screen!** (Post-run: `d0_lo=191,032 d1_lo=191,034`, `FIFO=0x11001010`, `FC=0x2563`, `0` errors.)
+    2. **`--zero 15 1`** (all-zero `fb0`, `pwrgood OK at 13 ms`): **100% untouched solid WHITE!** (Post-run: `d0_lo=191,269 d1_lo=191,270`, `FIFO=0x11001010`, `FC=0x35e0`, `0` errors.)
 - **What works:**
   - Mainline `v6.19.14` boots via `scripts/dtb_shim.S` with `CONFIG_DRM_MSM=y`, `DPU rev 0x60050000`, `/dev/dri/card0`, `/dev/fb0` (`msmdrmfb`, `301×769`, `32 bpp`, `stride 1280`), zero SMMU faults, zero MDP underruns.
   - Exact stock clocks lock (`21.413 MHz` pixel, `32.1195 MHz` byte, `192 MHz` MDP); `PLL_RESET_SM_READY_STATUS (+0x8cc) = 0x2f`.
@@ -44,9 +51,10 @@
     - **DPU `INTF1` vs `DSI0` decode:** exact mathematical match on active H/V, totals, sync pulses, and `DISPLAY_DATA_HCTL`; `INTF_PANEL_FORMAT (+0x090) = 0x00002100` (note: `BPC8=3` in `mdp_common.xml.h`, yet bits `5..0` read `0`); **`INTF_PROG_FETCH_START (+0x170) = 0x00039f00` (`307*773 + 1`, vs QCM2290 `prog_fetch_lines_worst_case = 24` lines!).**
     - **🎉 Breakthrough — `vporch_20` eliminates the 90 Hz `DPU → DSI0` FIFO storm!** Increasing only vertical porches (`vfp=20, vbp=20, vpw=2`, `vt=811`, `clk=22407 kHz`, keeping **`width=301` and `h=2/2/2` unchanged**) yielded **`FIFO=0x11001010`**, **`ERR=0x00089888`**, **`TMO=0`**, **`95.7%` HS** (`191,379/200,000` d0_lo, `4.3%` LP-11 matching `42/811` V-blank), and **`DELTA_c69diag_n=0` over 10 s!** (Widths `300`/`302` still hit `900/10 s`, `w304` dropped to LP-11 dead link, `hporch_20` hit LP-11 + `255,060/10 s` storm.) Step 3 (start-order test) was skipped because `vporch_20` passed.
 - **Open issues (tracked in [Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):**
-  - At stock `v=2/2/2` (`6` blanking lines vs QCM2290 `prog_fetch_lines_worst_case = 24`), every `DSI0` frame hits **both overflow and underflow** on `VIDEO_MDP_FIFO` (bits `0`/`3`) and both data-lane HS FIFOs (bits `18`/`19`/`22`/`23`), plus `DLN0_ERR_CONTENTION_LP0` (`0x1000`, `~99%`). **`vporch_20` clears every FIFO error with HV off**, but has **not yet been tested with HV on** or checked for `INTF1_FC` / `MXO4300` tolerance.
+  - `v17diag` solved both the 90 Hz FIFO storm and clean solid black→white fills (verified with same-boot `--live 15 1` + `--zero 15 1`).
+  - Remaining work: geometry/spatial verification (bars, borders, orientation), waveform/greyscale engine, checking minimum clean `vfp`/`vbp` (e.g. `11/2/11` = `24` blank lines), video pause mode, and building a clean non-diag `v17` image.
+  - Note: `DLN0_ERR_CONTENTION_LP0` (`0x00089888`, bit 12) still reads set in `ERR` even with `FIFO=0x11001010` and `0` `DSI_IRQ_ERROR` interrupts (same as clean `TPG=0x15`).
   - `BLLP_POWER_STOP` (`0x1000`: `0x9130` or `0x1130`) is required for `W=301` HS TX (`0x8130` and `0x0130` drop to `0/150k`). `CLKOUT=0x0e36` gave identical HS TX (`148,907/150k`) to `0x0918`.
-  - Clean solid black/white fill not achieved yet.
 - **Safety & pass-gate rules (updated `2026-12-27`):**
   - **Stop long `2.8 s` (`250`-frame) HV runs** until `fb0=0` is proven harmless (darkening on all-zero `fb0` means non-frame signals are driving the glass — repeating risks DC damage).
   - **Strict two-part pass gate on the *same* boot:** a `--live 15 1` that visibly changes the screen, **followed by** zeros that leave it untouched. Only run `250`-frame zeros after the first part passes, and abort at the first darkening.
@@ -176,21 +184,23 @@ Under mainline `/dev/fb0` (`XR24`, memory `[B, G, R, X]`):
 | `v16diag` (`2026-12-27`, HV OFF) | Pre-W1C capture in `dsi_error()` across 3 fresh boots ([v16diag_3boot_log.txt](v16diag_3boot_log.txt)) | 90 Hz `status=6` (`status=4` when LP-11) | **`OK`** | **All 3 boots identical (`n=990`):** `fifo_b3=990`, `fifo_b18=990`, `fifo_b22=990`, `fifo_b0=978..982`, `lp0=980..984`, `tmo=clk=ack=phy_oth=0`; raw `fifo` = `11cc1019`/`11dd1018`/`11ee1019` |
 | `v16diag` `TPG=0x15` (`2026-12-27`, HV OFF) | 3-phase DPU vs soft-reset `TPG=0x15` vs DPU ([v16diag_timing_sweep.txt](v16diag_timing_sweep.txt)) | `TPG`: **`0 / s`**; DPU: `90 / s` | **`OK`** | `TPG=0x15`: **`FIFO=0x11001010`, `99.39%` HS, `+0/s`** (`LP0` `0x89888` benign); restoring DPU w/ soft reset resumed `90/s` (`0x11441019`) |
 | `v16diag` `SETCRTC` sweep (`2026-12-27`, HV OFF) | `ctrl`, `w300/302/304`, `hporch_20`, **`vporch_20`** ([v16diag_timing_sweep.txt](v16diag_timing_sweep.txt)) | **`vporch_20`: `0 / 10 s`** (`ctrl`/`w300`/`w302`: `900–990`; `hporch_20`: `255k`) | **`OK`** | **`vporch_20` (`v=20/2/20`, `301` wide, `h=2/2/2`):** **`FIFO=0x11001010`, `95.7%` HS, `DELTA=0`!** *(HV not yet tested)* |
+| **`v17diag` (HV OFF, `60 s`)** | Baked `vfp=20, vbp=20, vpw=2`, `vtotal=811`, **`21413 kHz` (~86 Hz)** in panel driver | **`0`** (`0` `c69diag`, `0` `dsi_err_worker`) | **`OK`** | **`FIFO=0x11001010`, `95.4–95.6%` HS, `TMO=0`, `FC 0x0738→0x1b75` (`~86.3 Hz`)** — rock solid for 60+ s! |
+| **`v17diag` (`--live 15 1` + `--zero 15 1`)** | Same boot, strict two-part pass gate (`V3P3_EN=0x20→0x3f→0xbf`, `mode 1`) | **`0`** (both runs) | **`OK`** | **🎉 PASS! `--live 15 1` = 100% solid BLACK → 100% solid WHITE; `--zero 15 1` = 100% untouched WHITE!** |
 | Reboot to Android | `reboot -f` | N/A | N/A | Screen clears back to 100% normal in `~18 s` |
 
 ---
 
-## 8. Decisive Next Steps (Test `vporch_20` Safely!)
+## 8. Decisive Next Steps (After First Solid Fill!)
 
-1. **Sanity-check `vporch_20` with HV OFF first:**
-   - Verify `INTF1_FC (+0x0ac)` advances at `~90 Hz` (and `INTR`/`MASK` remain enabled) during `vporch_20`, confirming the panel link isn't silently stalled or masked.
-   - Inspect why `INTF_PANEL_FORMAT (+0x090)` reads `0x00002100` (bits `5..0` = `0`, despite `BPC8 = 3` in `mdp_common.xml.h`).
-2. **Test `vporch_20` under the strict two-part pass gate (on the *same* boot, short HV runs only):**
-   - Apply `vporch_20` (`vfp=20, vbp=20, vpw=2`, keeping `width=301`, `h=2/2/2` — or bake into a new `v17` image, **preserving `out/c69-mainline-shim-v16.img` untouched**).
-   - **Pass gate:** `--live 15 1` visibly changes the screen, **followed by** short zeros leaving it untouched. Only run `250`-frame zeros after the first part passes, and abort at first darkening.
-3. **If `vporch_20` still shows artifacts or misses pixels:**
-   - Check minimum working `vfp`/`vbp` (vs `prog_fetch_lines_worst_case = 24`) and whether `MXO4300` handles extra V-blanking lines cleanly.
-   - Test `qcom,dsi-stock-phy-timings` (`live_fdt.dts:13030`) combined with `v16`'s 3 timing regs, `EOT_PACKET_CTRL (+0x0cc)`, `LANE_CTRL (+0x0ac)`, `DCS [3a 07]` in `post_enable`, and video pause mode.
+1. **Spatial / geometry & orientation verification on `v17diag`:**
+   - Draw crisp left/center/right & top/middle/bottom bars/squares (`--spatial` and custom patterns) using `mode 1` (`AB24 + SWAP_GRB` parity) to verify exact row/column mapping, zero wrap/shift, and full `1024×758` coverage.
+2. **Clean `v17` production-style kernel & minimum porch check:**
+   - Optionally test smaller vertical porches (`vfp=11, vbp=11, vpw=2` = `24` blank lines) to find the minimum clean margin if ~89 Hz matters.
+   - Build a clean `v17` image without `c69diag` logging (keeping `v16.img` and `v17diag.img` intact).
+3. **Waveform engine & display safety:**
+   - Implement a proper clean-flash / DU / GC16 waveform driver (using the locally extracted WBF or a clean open-source LUT) and add idle video pause / clean power-down (matching stock `video pause mode` and `500 ms` `pwrdown_delay`).
+4. **System bring-up milestones (Issues #1, #4):**
+   - Complete Wi-Fi (`regulatory.db`, runtime MAC from `onyxconfig/mac_address`, `wpa_supplicant` + DHCP), `pm2250` charger/battery safety, and then internal eMMC Alpine/Nura rootfs.
 
 ---
 

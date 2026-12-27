@@ -223,12 +223,19 @@
     - `hporch_20` (`h=20/2/20, ht=343, vt=775, clk=23924 kHz`): `d0/d1=0/0` (LP-11 dead link), `FIFO=0x11dd1011`, `DELTA=255,060` (`~25.5k/s` storm).
     - **`vporch_20` (`301×769, h=2/2/2, v=20/2/20, ht=307, vt=811, clk=22407 kHz`): `d0/d1=191,379/191,383` (`95.7%` HS, `4.3%` LP-11 matching `42/811` V-blank!), `FIFO=0x11001010` (CLEAN!), `ERR=0x00089888`, `TMO=0`, `DELTA_c69diag_n=0`!**
   - Step 3 (start-order test: stop `INTF1` → DSI soft-reset → start `INTF1`) skipped because `vporch_20` passed.
+- **🎉🎉 LANDMARK MILESTONE — FIRST SOLID BLACK-THEN-WHITE E-INK FILL ON MAINLINE LINUX `v6.19.14` (`v17diag`)!**
+  - Updated [patches/panel-onyx-c69-stub.c](../patches/panel-onyx-c69-stub.c) to **`vfp=20, vbp=20, vpw=2` (`vtotal=811`)** keeping stock `h=301+2+2+2=307` and stock **`21,413 kHz` (~86.0 Hz)** link/line rate. Built `out/c69-mainline-shim-v17diag.img` (kept `out/c69-mainline-shim-v16.img` untouched, `c69diag` pre-W1C logging active).
+  - Rebooted cleanly through stock Android → fastboot → RAM-booted `v17diag` (50 s, `0.395 ms` ping).
+  - **HV-off 60 s check:** zero `low vbp+vfp` warning, `Sent LP DCS [3a 07] OK`, `dsi0pll = 21,413,000 Hz`, `dsi0pllbyte = 32,119,500 Hz`, `ACT_H=0x01310004`, `ACT_V=0x03170016`, `TOT=0x032a0132`, `INTF1 VPER=0x0003cc91`, `PFETCH=0x0003ca2c`, `FMT=0x00002100`, **`FIFO=0x11001010`**, `ERR=0x00089888` (benign `LP0`), `TMO=0`, `INTR=0xaa21aa00`, `MASK=0x13ff3be0`, **`95.4–95.6%` HS** (`T0: 190,803/190,791`, `T30: 191,266/191,250`, `T60: 191,240/191,249`), `INTF1_FC 0x0738 → 0x078d (1 s) → 0x1156 (30 s) → 0x1b75 (60 s)` (`~86.3 Hz`), **ZERO `dsi_err_worker` / ZERO `c69diag` errors!**
+  - **Strict two-part HV pass gate (same boot, `rc=0` on both):**
+    1. **`eink_test --live 15 1`** (`rev=2026-12-25-v3`, `mode 1` stock `AB24 + SWAP_GRB`, `pwrgood OK at 18 ms`, `01=3f 07/08=00 0f=fa`): **100% solid BLACK screen, then 100% solid WHITE screen!** (Post-run: `d0_lo=191,032 d1_lo=191,034`, `FIFO=0x11001010`, `FC=0x2563`, **`0` errors**.)
+    2. **`eink_test --zero 15 1`** (`pwrgood OK at 13 ms`, all-zero `fb0`): **100% untouched solid WHITE!** (Post-run: `d0_lo=191,269 d1_lo=191,270`, `FIFO=0x11001010`, `FC=0x35e0`, **`0` errors**.)
 
 ## Next Session Resume Checklist
-1. **E-Ink display — validate `vporch_20` ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):**
-   - **HV OFF sanity check:** confirm `INTF1_FC (+0x0ac)` advances at `~90 Hz` (and `INTR`/`MASK` remain enabled) during `vporch_20`; investigate why `INTF_PANEL_FORMAT (+0x090)` reads `0x00002100` (bits `5..0` = `0`).
-   - **Strict two-part pass gate (same boot, short HV runs only):** test `vporch_20` (`v=20/2/20`, keeping `width=301`, `h=2/2/2`; bake into a new `v17` while keeping `out/c69-mainline-shim-v16.img` untouched). Require `--live 15 1` to visibly change the screen, **followed by** short zeros leaving it untouched before any `250`-frame zero run.
-   - If still not rendering cleanly: check minimum `vfp`/`vbp` (vs `prog_fetch_lines_worst_case = 24`), `qcom,dsi-stock-phy-timings` (`live_fdt.dts:13030`) with `v16`'s 3 timing regs, `EOT_PACKET_CTRL`, `LANE_CTRL`, `DCS [3a 07]` in `post_enable`, and video pause mode.
+1. **E-Ink display polish on `v17diag` ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):**
+   - **Geometry & spatial test:** run distinct left/center/right & top/middle/bottom patterns in `mode 1` to confirm exact `1024×758` coordinate mapping, orientation, and border alignment.
+   - **Optional porch tuning & clean `v17`:** check minimum clean `vfp`/`vbp` (e.g. `11/2/11` = `24` blank lines) and build a clean non-diag `v17` image (keeping `v16.img` and `v17diag.img` preserved).
+   - **Waveform & power management:** build a DU/GC16/WBF refresh engine and pause DSI video / power down `TPS6518x` when idle (matching stock `video pause mode`).
 2. **Hardware Recovery & Fastboot key shortcuts:** Re-verify `abl_a` `GetBootIntoModeRecovery` timing (Power hold + 5× tap) alongside the already-verified Fastboot combo (Center hold ≥ 10 s after power-on) so both recovery paths are reliably documented.
 3. **Wi-Fi association (Issue #1):** Bake static `rmtfs`, `tqftpserv`, `qrtr-lookup`, `regulatory.db*`, and Alpine `iw` + `wpa_supplicant` + `dropbear` into the bring-up `initramfs` (RAM-only `fastboot boot`) and verify `wlan0` association + DHCP + runtime MAC from `onyxconfig/mac_address`.
 4. **Power & charging safety (Issue #4):** Investigate `pm2250` SPMI charger/VADC monitoring & charge-disable control for safe continuous wall-power use.

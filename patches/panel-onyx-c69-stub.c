@@ -38,16 +38,20 @@ static inline struct onyx_c69_stub *to_onyx_c69_stub(struct drm_panel *panel)
 }
 
 static const struct drm_display_mode onyx_c69_stub_mode = {
-	/* 301 + 2 + 2 + 2 = 307, 769 + 2 + 2 + 2 = 775, 90 Hz -> 21,413 kHz */
+	/*
+	 * v17diag: keep stock h=301+2+2+2=307 and stock 21,413 kHz link/line rate,
+	 * raise vertical porches to vfp=20, vpw=2, vbp=20 (vtotal=811, ~86.0 Hz)
+	 * so DPU has >24 lines for QCM2290 worst-case prefetch.
+	 */
 	.clock = (307 * 775 * 90) / 1000,
 	.hdisplay = 301,
 	.hsync_start = 301 + 2,
 	.hsync_end = 301 + 2 + 2,
 	.htotal = 301 + 2 + 2 + 2,
 	.vdisplay = 769,
-	.vsync_start = 769 + 2,
-	.vsync_end = 769 + 2 + 2,
-	.vtotal = 769 + 2 + 2 + 2,
+	.vsync_start = 769 + 20,
+	.vsync_end = 769 + 20 + 2,
+	.vtotal = 769 + 20 + 2 + 20,
 	.width_mm = 90,
 	.height_mm = 122,
 	.type = DRM_MODE_TYPE_DRIVER | DRM_MODE_TYPE_PREFERRED,
@@ -172,7 +176,7 @@ static int onyx_c69_stub_probe(struct mipi_dsi_device *dsi)
 		return dev_err_probe(dev, ret, "failed to attach DSI\n");
 	}
 
-	dev_info(dev, "Onyx C69HD stub DSI panel ready (v16: 301x769 @ 90 Hz, sync_event, HV OFF)\n");
+	dev_info(dev, "Onyx C69HD stub DSI panel ready (v17diag: 301x769 v=20/2/20 @ 21413 kHz ~86 Hz, sync_event, HV OFF)\n");
 	return 0;
 }
 
