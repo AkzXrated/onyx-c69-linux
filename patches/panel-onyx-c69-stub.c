@@ -16,6 +16,7 @@
 #include <linux/gpio/consumer.h>
 #include <linux/module.h>
 #include <linux/of.h>
+#include <linux/regulator/consumer.h>
 #include <linux/workqueue.h>
 
 #include <drm/drm_mipi_dsi.h>
@@ -33,6 +34,8 @@ struct onyx_c69_stub {
 	struct gpio_desc *fpga_prog_en_gpio;
 	struct gpio_desc *fpga_standby_gpio;
 	struct gpio_desc *fpga_reset_gpio;
+	struct regulator *vdd1v8;
+	bool vdd1v8_enabled;
 	struct delayed_work resync_work;
 };
 
@@ -75,6 +78,16 @@ static int onyx_c69_stub_prepare(struct drm_panel *panel)
 	struct onyx_c69_stub *ctx = to_onyx_c69_stub(panel);
 	struct device *dev = &ctx->dsi->dev;
 	int ret;
+
+	if (ctx->vdd1v8 && !ctx->vdd1v8_enabled) {
+		ret = regulator_enable(ctx->vdd1v8);
+		if (ret) {
+			dev_err(dev, "failed to enable MXO4300 vdd1v8: %d\n", ret);
+			return ret;
+		}
+		ctx->vdd1v8_enabled = true;
+		usleep_range(2000, 3000);
+	}
 
 	/*
 	 * Power up & release MXO4300 FPGA BEFORE DCS [3a 07] and HS video mode!
@@ -136,6 +149,27 @@ static int onyx_c69_stub_disable(struct drm_panel *panel)
 
 static int onyx_c69_stub_unprepare(struct drm_panel *panel)
 {
+	struct onyx_c69_stub *ctx = to_onyx_c69_stub(panel);
+	struct device *dev = &ctx->dsi->dev;
+
+	/*
+	 * Place MXO4300 FPGA into full low-power sleep/off (matching stock
+	 * freeze-disable-core-voltage / mxo_power_ctrl(0)).
+	 */
+	if (ctx->reset_gpio)
+		gpiod_set_value_cansleep(ctx->reset_gpio, 0);
+	if (ctx->fpga_reset_gpio)
+		gpiod_set_value_cansleep(ctx->fpga_reset_gpio, 0);
+	if (ctx->fpga_standby_gpio)
+		gpiod_set_value_cansleep(ctx->fpga_standby_gpio, 0);
+	if (ctx->fpga_core_en_gpio)
+		gpiod_set_value_cansleep(ctx->fpga_core_en_gpio, 0);
+	if (ctx->vdd1v8 && ctx->vdd1v8_enabled) {
+		regulator_disable(ctx->vdd1v8);
+		ctx->vdd1v8_enabled = false;
+	}
+
+	dev_info(dev, "MXO4300 FPGA powered down (idle sleep)\n");
 	return 0;
 }
 
@@ -190,6 +224,15 @@ static int onyx_c69_stub_probe(struct mipi_dsi_device *dsi)
 		return dev_err_probe(dev, PTR_ERR(ctx->fpga_reset_gpio),
 				     "failed to get fpga-reset gpio\n");
 
+	ctx->vdd1v8 = devm_regulator_get_optional(dev, "vdd1v8");
+	if (IS_ERR(ctx->vdd1v8)) {
+		if (PTR_ERR(ctx->vdd1v8) == -ENODEV)
+			ctx->vdd1v8 = NULL;
+		else
+			return dev_err_probe(dev, PTR_ERR(ctx->vdd1v8),
+					     "failed to get vdd1v8 regulator\n");
+	}
+
 	mipi_dsi_set_drvdata(dsi, ctx);
 
 	dsi->lanes = 2;
@@ -209,7 +252,7 @@ static int onyx_c69_stub_probe(struct mipi_dsi_device *dsi)
 		return dev_err_probe(dev, ret, "failed to attach DSI\n");
 	}
 
-	dev_info(dev, "Onyx C69HD stub DSI panel ready (v18: 301x769 v=20/2/20 @ 21413 kHz, post-enable DSI0 resync, HV OFF)\n");
+	dev_info(dev, "Onyx C69HD stub DSI panel ready (v23: 301x769 v=20/2/20 @ 21413 kHz, MXO4300 sleep/wake, HV OFF)\n");
 	return 0;
 }
 

@@ -263,7 +263,6 @@
 		pm4125_l18: l18 {
 			regulator-min-microvolt = <1800000>;
 			regulator-max-microvolt = <1800000>;
-			regulator-always-on;
 			regulator-boot-on;
 		};
 
@@ -419,6 +418,7 @@
 		fpga-prog-en-gpios = <&tlmm 28 GPIO_ACTIVE_HIGH>;
 		fpga-standby-gpios = <&tlmm 37 GPIO_ACTIVE_HIGH>;
 		fpga-reset-gpios = <&tlmm 39 GPIO_ACTIVE_HIGH>;
+		vdd1v8-supply = <&pm4125_l18>;
 
 		port {
 			panel_in: endpoint {

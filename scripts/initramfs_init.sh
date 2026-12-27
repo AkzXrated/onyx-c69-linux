@@ -20,6 +20,13 @@ if [ -x /bin/charge_hold.sh ] && [ -f /sys/class/power_supply/onyx-c69-charger/c
     /bin/charge_hold.sh >/dev/null 2>&1 &
 fi
 
+# Put display pipeline + MXO4300 FPGA into true idle sleep on headless boot
+# (transition 0 -> 4 forces DRM fbdev helper to call panel disable/unprepare)
+if [ -w /sys/class/graphics/fb0/blank ]; then
+    echo 0 > /sys/class/graphics/fb0/blank 2>/dev/null || true
+    echo 4 > /sys/class/graphics/fb0/blank 2>/dev/null || true
+fi
+
 # Bring up USB-C g_ether link (172.16.42.1/24) early as recovery/bring-up interface
 setup_usb0() {
     if [ -d /sys/class/net/usb0 ] && ! ip addr show usb0 2>/dev/null | grep -q 172.16.42.1; then

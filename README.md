@@ -50,10 +50,10 @@ Because mainline Linux already has:
 | **Mainline Linux `v6.19.14` live boot (`0525:a4a2`, root shell `usb_shd`)** | **Verified live** |
 | **eMMC `HS400` (all 77 parts, `ext4`/`vfat`), `cpufreq_hw` (`0.3–2.016 GHz`), 4 buttons, `rtc0`, `watchdog0`** | **Verified live** |
 | Mainline I2C probe: `focaltech@08`, `TPS6518x@68` (`0x66`), `MXO4300@40` (`0x43402b41`) | **Verified live** |
-| **Mainline Wi-Fi (`ath10k_snoc`, 5 GHz `390 Mbit/s`, factory MAC, `power_save`) & key-only `dropbear` SSH (`v22`)** | **Verified live (`port 23` closed)** |
+| **Mainline Wi-Fi (`ath10k_snoc`, 5 GHz `318.6/239.8 Mbit/s` TCP, factory MAC, `power_save`) & key-only `dropbear` SSH (`v23`)** | **Verified live (`port 23` closed)** |
 | Internal-eMMC Alpine / Nura (formerly postmarketOS) `aarch64` rootfs | Planned (after Wi-Fi, power safety & display) |
 | **Mainline `pm2250` ADC5 telemetry & `SMBLite` charge-hold (`v20`, `0x1046` bit 0)** | **Verified live** |
-| **Mainline DRM/DSI (`CONFIG_DRM_MSM=y`, `v18` `v=20/2/20 @ 21413 kHz`, post-enable `DSI0` resync)** | **Verified live (3/3 boots)** |
+| **Mainline DRM/DSI (`v23`: `v=20/2/20 @ 21413 kHz`, `MXO4300` + `l18` + `l5` idle sleep & cold wake)** | **Verified live** |
 | **🎉 E-Ink `758×1024` vblank DRM UI card, crisp text, checkerboards & 1-bit partial updates (`v18`)** | **Verified live** |
 | WBF greyscale engine, idle video pause & crash-safe HV daemon/driver ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)) | Next |
 

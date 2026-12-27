@@ -279,7 +279,23 @@
     - Root-caused `tqftpserv` `-DANDROID` paths: requires `/data/vendor/tmp/tqftpserv` RW dir + `/vendor/firmware/qcom/qcm2290/{wlanmdsp.mbn,bdwlan.bin}` symlinks (baked into [scripts/initramfs_init.sh](../scripts/initramfs_init.sh) for next build).
     - **Live WPA2 + DHCP + Wi-Fi SSH verified:** `wpa_supplicant v2.12.2` associated cleanly on **5 GHz (`5745 MHz`, `VHT-MCS 9`, `80 MHz`, `390.0 Mbit/s` RX, `-43` to `-55 dBm`, `Power save: on`)**, `udhcpc` obtained lease & default route (`0%` loss, `0.817 ms` min RTT), and **key-only `dropbear` SSH worked directly over `wlan0`**.
 
+### 2026-12-27 (cont.) — `v23` `MXO4300` Idle Sleep, 5 GHz Wi-Fi Benchmarks & Pre-eMMC Audit
+- **5 GHz Wi-Fi benchmarks (`v22`, `5745 MHz`, `-56 dBm`, `433.3 Mbit/s` PHY):**
+  - Latency (`0%` loss): `power_save ON` = `1.06/64.0/116.9 ms`; `power_save OFF` = **`0.72/1.07/1.22 ms` (`0.097 ms` jitter)**; gateway `1.24 ms` avg; internet `1.1.1.1` `23.9 ms` avg.
+  - Raw TCP (`128 MiB`): **RX `29.97 MiB/s` (`239.8 Mbit/s`)**, **TX `39.83 MiB/s` (`318.6 Mbit/s`)**.
+- **`charge_hold.sh` auto-trip verified live:** hit `3.9509 V` → `disable(vbat_high)` → `vbat=3.878 V`, `vph_pwr=3.982 V`, `chg_temp=57.4→55.1 °C`, `die_temp=41.5→40.3 °C`.
+- **`v23` (`out/c69-mainline-shim-v23.img`, `21M`, RAM-only):**
+  - Wired `vdd1v8-supply = <&pm4125_l18>;` on `panel@0` (removed `regulator-always-on;` from `pm4125_l18`), implemented full `MXO4300` power-down in `onyx_c69_stub_unprepare()` (`GPIO 82/39/37/98=0` + `regulator_disable(vdd1v8)`), and added `blank 0 → 4` auto-sleep in [scripts/initramfs_init.sh](../scripts/initramfs_init.sh).
+  - Booted 100% autonomously: `charge_hold.sh` cut charging at `0.74 s`, `MXO4300` + `l18` + `l5` + `dsi0vco_clk` slept at `0.80 s`, `wlan0` came up automatically with matching factory MAC and `power_save on`.
+  - **Cold sleep → wake → `eink_test --live 15 1` → sleep:** `chip_id=0x43402b41 (DONE=1 FAIL=0)`, `DCS [3a 07] OK`, `CLKOUT=0x00000e36`, `pwrgood OK at 11 ms`, **user-confirmed solid BLACK → solid WHITE**, then re-slept cleanly (`l18=disabled`, `l5=disabled`).
+  - Settled idle temps (at `uptime=197 s`, charging held OFF): **`chg_temp=53.1 °C`** (down `-4.5 °C` vs `57.6 °C` charging), **`die_temp=38.0 °C`** (down `-3.6 °C` vs `41.6 °C`), `vbat=3.876 V`, `vph_pwr=3.984 V`, `vbus=5.000 V`.
+- **Full pre-eMMC SoC audit findings:**
+  - `cpuidle`: `state1` (`cpu-sleep-0`) = **`99.5%` residency** (`194.9 s` vs `0.93 s` WFI).
+  - **Major leak found:** unused `59a0000.iommu` (Adreno GPU SMMU) times out (`-110`), blocking `sync_state` on `1400000.clock-controller`, `1900000.interconnect`, `4480000.interconnect`, and `interconnect-mmnrt` — pinning `mas_anoc_snoc`/`mas_bimc_snoc`/`mas_qup_0`/`mas_sdcc_1/2`/`mas_usb3_0`/`mas_crypto_core0`/`slv_snoc_cnoc` at **`2,147,483,647` (`INT_MAX`)**!
+  - `disp_cc_pll0` (`768 MHz`) & `disp_cc_mdss_mdp_clk` (`192 MHz`) still count `1` while `mdss_gdsc` is `off-0`; `clk_ignore_unused` / `pd_ignore_unused` still on `cmdline`.
+  - Missing/unported optional items: `pon@800` `reboot-mode`, `CONFIG_ZRAM`, `focaltech@08` touch DT, `qpnp-qg-lite` fuel gauge, `onyx_hall` (`GPIO 34`), `TPS6518x` daemon/driver, WBF greyscale, persistent eMMC rootfs, `/dev/watchdog0` feeder.
+
 ## Next Session Resume Checklist
-1. **Display idle sleep & polish (Priority 3, [Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):** Implement `MXO4300` power-off in `unprepare()`, blank CRTC between updates, remove temporary `regulator-always-on;` flags once consumers own rails (largest remaining `chg_temp` drop!). Next image build also picks up the baked `/vendor/firmware/qcom/qcm2290` + RW dir symlinks automatically.
-4. **SoC bus leak & hardening:** Investigate why `mas_anoc_snoc`/`mas_bimc_snoc` are pinned at `INT_MAX`, add `syscon-reboot-mode` (so `reboot bootloader` works), add `/dev/watchdog0` feeder, and run a 24 h RAM soak test.
-5. **Internal eMMC rootfs:** Only after items 1–4 pass in RAM, plan the **internal eMMC (`mmcblk0`)** **Alpine `aarch64` / Nura (formerly postmarketOS)** rootfs layout (keeping `modem_a`, `onyxconfig`, `persist`, `dtbo_a/b`, and all `xbl_*`/`abl_*`/`tz_*`/`rpm_*` partitions untouched).
+1. **Fix `sync_state` / `INT_MAX` interconnect pin (biggest remaining idle power win):** Disable unused `59a0000.iommu` (GPU SMMU) + test removing `clk_ignore_unused`/`pd_ignore_unused`, verify `interconnect_summary` drops off `2,147,483,647`.
+2. **Add `pon@800` `reboot-mode` subnode** (`CONFIG_POWER_RESET_QCOM_PON=y` already enabled) so `reboot bootloader` works cleanly without button combos.
+3. **24×7 hardening & dual-boot internal eMMC cutover:** Install Alpine `aarch64` / Nura (formerly postmarketOS) onto `mmcblk0p77` (`userdata`, `8.35 GiB`) and Linux kernel into **`boot_b`** first (keeping `boot_a` Android, `modem_a`, `onyxconfig`, `persist`, `dtbo_a/b`, and all `xbl_*`/`abl_*`/`tz_*`/`rpm_*` untouched), with persistent SSH host key, `/etc/wpa_supplicant.conf`, `charge_hold.sh`, and `/dev/watchdog0` feeder.
