@@ -13,9 +13,18 @@
   - **Root cause found & fixed:** stock `vfp=2, vbp=2, vpw=2` leaves only `6` vertical blanking lines, below QCM2290 DPU's `prog_fetch_lines_worst_case = 24` lines (`dpu_6_5_qcm2290.h:89`), causing `VIDEO_MDP_FIFO` + `DLN0/1_HS_FIFO` overflow/underflow on **990/990 frames**.
   - **Fix in `panel-onyx-c69-stub.c` (`v17diag`):** raised only vertical porches to **`vfp=20, vbp=20, vpw=2` (`vtotal=811`)** while keeping stock horizontal geometry (`h=301+2+2+2=307`) and stock link/line rate (**`21,413 kHz` ≈ `86.0 Hz`**).
   - **HV-off 60 s verification:** `Sent LP DCS [3a 07] OK`, zero `low vbp+vfp` warning, `dsi0pll = 21,413,000 Hz`, `dsi0pllbyte = 32,119,500 Hz`, `ACT_H=0x01310004`, `ACT_V=0x03170016`, `TOT=0x032a0132`, `INTF1 VPER=0x0003cc91`, `PFETCH=0x0003ca2c`, `FMT=0x00002100`, **`FIFO=0x11001010`**, `TMO=0`, `INTR=0xaa21aa00`, `MASK=0x13ff3be0`, **`95.4–95.6%` HS TX** (`d0_lo=190,803→191,240`, `d1_lo=190,791→191,249`), `INTF1_FC` advancing cleanly (`0x0738 → 0x078d` in 1 s → `0x1156` at 30 s → `0x1b75` at 60 s ≈ `86.3 Hz`), **ZERO `dsi_err_worker` / ZERO `c69diag` errors for 60+ s!**
-  - **Strict two-part HV pass gate (same boot, `rc=0` on both, still `0` errors after both):**
+  - **Strict two-part HV pass gate (Boot #1, `rc=0`, still `0` errors after all runs):**
     1. **`--live 15 1`** (`mode 1` = exact stock `AB24 + SWAP_GRB` byte order, `pwrgood OK at 18 ms`, `01=3f 07/08=00 0f=fa`): **100% solid BLACK screen, then 100% solid WHITE screen!** (Post-run: `d0_lo=191,032 d1_lo=191,034`, `FIFO=0x11001010`, `FC=0x2563`, `0` errors.)
-    2. **`--zero 15 1`** (all-zero `fb0`, `pwrgood OK at 13 ms`): **100% untouched solid WHITE!** (Post-run: `d0_lo=191,269 d1_lo=191,270`, `FIFO=0x11001010`, `FC=0x35e0`, `0` errors.)
+    2. **`--zero 15 1`** (`pwrgood OK at 13 ms`): **100% untouched solid WHITE!** (Post-run: `d0_lo=191,269 d1_lo=191,270`, `FIFO=0x11001010`, `FC=0x35e0`, `0` errors.)
+    3. **`--zero 250 1` ×2** (`~2.80 s`, `pwrgood OK at 11 ms`): **100% untouched solid WHITE!** (`0` errors.)
+  - **🎉 Boot #2 wake breakthrough (`CLKOUT=0x0e36` + `LP-11 → SOFT_RESET → HS`) & full-screen `758×1024` geometry solved (`2026-12-27`):**
+    - Boot #2 initially showed an **untouched Star splash** despite identical `FIFO=0x11001010`, `95.6%` HS, `TMO=0`, `0` errors, live `MISR_VAL` (`fb0=0 → 0xbd7adc77`, `fb0=0xFF → 0xb1dd7406`), all 6 swizzles `0..5`, `fb0/blank: 4 → 0`, AND even a cold `MXO4300` power-cycle (`GPIO 98/37/39`).
+    - **What woke Boot #2 immediately:** `LP-11 → DSI_SOFT_RESET (+0x118) → CLKOUT_TIMING (+0x0c4) = 0x0e36` (stock `t_clk_post=0x0e, t_clk_pre=0x36`) + 3 stock timing regs → HS (`FIFO=0x11001010`, `d0_lo=191,359`, 1 transient `c69diag[0]` during reset) → **`--live 15 1` flashed solid BLACK → clean WHITE!**
+    - **Full pixel format & orientation photo-verified (`eink_geom` → `eink_packtest` → `eink_geom2`):**
+      - `eink_geom` (`8 px/word`, `x=37..164`): razor-sharp `F`/border/diagonal/rect stopped at **EXACTLY 50% height (`2:1` compressed)**!
+      - `eink_packtest` (4 bands across `x=37..292`): **`0x0055` (`byte[0]` only)** painted `0%..25%` & `50%..75%` solid black; **`0x5500` (`byte[1]` only)** stayed **100% empty white!**
+      - **`eink_geom2` (`4 px/word` in `byte[0]`, `x=37..292`):** **full-screen, razor-sharp upright portrait `F`, perfect `64×64` square, inset `4 px` border, and corner-to-corner diagonal!** (`INTF_PANEL_FORMAT=0x2100` lost zero bits!)
+      - **Ghosting clue:** faint ghost square shifted from `sx ≈ 320` (first `eink_geom2`) to `sx ≈ 0` (second `eink_geom2` after clean flash) — proves **in-place `fb0` / `usleep` tearing** (or frame-boundary slip) rather than fixed hardware crosstalk!
 - **What works:**
   - Mainline `v6.19.14` boots via `scripts/dtb_shim.S` with `CONFIG_DRM_MSM=y`, `DPU rev 0x60050000`, `/dev/dri/card0`, `/dev/fb0` (`msmdrmfb`, `301×769`, `32 bpp`, `stride 1280`), zero SMMU faults, zero MDP underruns.
   - Exact stock clocks lock (`21.413 MHz` pixel, `32.1195 MHz` byte, `192 MHz` MDP); `PLL_RESET_SM_READY_STATUS (+0x8cc) = 0x2f`.
@@ -107,7 +116,7 @@ Verified directly from `unpacked/Image` (`ebc_set_timing_buf_16bits_v1` `0x550e6
 
 | Bit Mask | Bit # | Signal | Exact Range (`301×769`, `timing_version=0`) |
 | --- | --- | --- | --- |
-| `0x0000FFFF` | `0..15` | `D[15:0]` | `y ∈ [7, 764]`, `x ∈ [37, 292]` (`256` words = `1024` 2-bit px). `byte[0]=(p4<<6)\|(p5<<4)\|(p6<<2)\|p7`; `byte[1]=(p0<<6)\|(p1<<4)\|(p2<<2)\|p3` (`00`=hold, `01`=-15V, `10`=+15V, `11`=Hi-Z). |
+| `0x0000FFFF` | `0..15` | `D[15:0]` | **Live-verified on `ED060XH7` (`v17diag` `eink_packtest` + `eink_geom2`):** **`256` words (`x=37..292`) span full `1024`-px portrait height (`4 px/word`!)**; **only `byte[0]` (`v & 0xFF`) drives pixels (`byte[1]` ignored!).** Portrait `(sx: 0..757 L→R, sy: 0..1023 T→B)` maps to **`y = 7 + (757 - sx)`, `x = 37 + sy/4`, `shift = 6 - 2*(sy%4)`**. Polarity: `00`=hold, **`01`=darken/black (`0x5555`)**, **`10`=lighten/white (`0xAAAA`)**. *(Stock `0x557e10` packs 8 px/word across `byte[0]`+`byte[1]`.)* |
 | `0x00020000` | `17` | `GDCLK` | HIGH for `y ∈ [0, 764], x ∈ [37, 300]`; LOW for `x ∈ [0, 36]` and `y ∈ [765, 768]` |
 | `0x00040000` | `18` | `GDSP` | HIGH except LOW for linear `[771, 1372]` (`y=2 x=169` → `y=4 x=168`, `2` lines) |
 | `0x00080000` | `19` | `SDSP` | LOW for `y ∈ [7, 764], x ∈ [37, 292]`; HIGH elsewhere |
@@ -185,20 +194,24 @@ Under mainline `/dev/fb0` (`XR24`, memory `[B, G, R, X]`):
 | `v16diag` `TPG=0x15` (`2026-12-27`, HV OFF) | 3-phase DPU vs soft-reset `TPG=0x15` vs DPU ([v16diag_timing_sweep.txt](v16diag_timing_sweep.txt)) | `TPG`: **`0 / s`**; DPU: `90 / s` | **`OK`** | `TPG=0x15`: **`FIFO=0x11001010`, `99.39%` HS, `+0/s`** (`LP0` `0x89888` benign); restoring DPU w/ soft reset resumed `90/s` (`0x11441019`) |
 | `v16diag` `SETCRTC` sweep (`2026-12-27`, HV OFF) | `ctrl`, `w300/302/304`, `hporch_20`, **`vporch_20`** ([v16diag_timing_sweep.txt](v16diag_timing_sweep.txt)) | **`vporch_20`: `0 / 10 s`** (`ctrl`/`w300`/`w302`: `900–990`; `hporch_20`: `255k`) | **`OK`** | **`vporch_20` (`v=20/2/20`, `301` wide, `h=2/2/2`):** **`FIFO=0x11001010`, `95.7%` HS, `DELTA=0`!** *(HV not yet tested)* |
 | **`v17diag` (HV OFF, `60 s`)** | Baked `vfp=20, vbp=20, vpw=2`, `vtotal=811`, **`21413 kHz` (~86 Hz)** in panel driver | **`0`** (`0` `c69diag`, `0` `dsi_err_worker`) | **`OK`** | **`FIFO=0x11001010`, `95.4–95.6%` HS, `TMO=0`, `FC 0x0738→0x1b75` (`~86.3 Hz`)** — rock solid for 60+ s! |
-| **`v17diag` (`--live 15 1` + `--zero 15 1`)** | Same boot, strict two-part pass gate (`V3P3_EN=0x20→0x3f→0xbf`, `mode 1`) | **`0`** (both runs) | **`OK`** | **🎉 PASS! `--live 15 1` = 100% solid BLACK → 100% solid WHITE; `--zero 15 1` = 100% untouched WHITE!** |
+| **`v17diag` (`--live 15 1` + `--zero 15/250`)** | Boot #1, strict pass gate (`V3P3_EN=0x20→0x3f→0xbf`, `mode 1`) | **`0`** (all runs) | **`OK`** | **🎉 PASS! `--live 15 1` = 100% solid BLACK → 100% solid WHITE; `--zero 15 1` & `--zero 250 1` ×2 = 100% untouched WHITE!** |
+| **`v17diag` Boot #2 (before Step A1)** | Fresh reboot, `blank 4→0`, cold `MXO4300` power-cycle, modes `0..5` | **`0`** | **`OK`** | Untouched Star splash (`MISR` live: `0xbd7adc77`/`0xb1dd7406`; `fb0/blank` read `4` at boot; `eink_test.c:214` logged `gpio=0 \|\| reg==0xfa` once) |
+| **`v17diag` Boot #2 (Step A1: `0x0e36` + soft-reset)** | `LP-11 → SOFT_RESET → CLKOUT=0x0e36` + 3 timing regs → HS | 1 transient on reset | **`OK`** | **🎉 Woke Boot #2! `--live 15 1` = solid BLACK → clean WHITE!** |
+| **`v17diag` (`eink_geom` / `packtest` / `geom2`)** | Full-screen `758×1024` orientation & `byte[0]` vs `byte[1]` proof | **`0`** new | **`OK`** | **🎉 Razor-sharp upright portrait `F`, `64×64` square, `4 px` border & diagonal!** Proved `4 px/word` in `byte[0]` (`x=37..292`); moving faint ghost (`sx≈320` → `sx≈0`) = `usleep`/in-place `fb0` tearing |
 | Reboot to Android | `reboot -f` | N/A | N/A | Screen clears back to 100% normal in `~18 s` |
 
 ---
 
-## 8. Decisive Next Steps (After First Solid Fill!)
+## 8. Decisive Next Steps (Next Session!)
 
-1. **Spatial / geometry & orientation verification on `v17diag`:**
-   - Draw crisp left/center/right & top/middle/bottom bars/squares (`--spatial` and custom patterns) using `mode 1` (`AB24 + SWAP_GRB` parity) to verify exact row/column mapping, zero wrap/shift, and full `1024×758` coverage.
-2. **Clean `v17` production-style kernel & minimum porch check:**
-   - Optionally test smaller vertical porches (`vfp=11, vbp=11, vpw=2` = `24` blank lines) to find the minimum clean margin if ~89 Hz matters.
-   - Build a clean `v17` image without `c69diag` logging (keeping `v16.img` and `v17diag.img` intact).
-3. **Waveform engine & display safety:**
-   - Implement a proper clean-flash / DU / GC16 waveform driver (using the locally extracted WBF or a clean open-source LUT) and add idle video pause / clean power-down (matching stock `video pause mode` and `500 ms` `pwrdown_delay`).
+1. **Separate `CLKOUT_TIMING = 0x0e36` vs `DSI_SOFT_RESET`:**
+   - Test `CLKOUT = 0x0e36` vs `0x0918` across 3 fresh boots (`qcom,dsi-t-clk-post/pre` is already in `dsi_host.c`) so we know whether `0x0e36` fixes the boot-to-boot `MXO4300` lock race!
+   - Build clean non-diag `v17` (keep `v16.img` and `v17diag.img` preserved), and fix `scripts/eink_test.c:214` (`pg_pin == 1 && pg_reg == 0xfa`).
+2. **Eliminate tearing/ghosting with DRM double-buffered vblank page flips:**
+   - Replace `usleep(11628)` + in-place `fb0` writes with `/dev/dri/card0` `DRM_IOCTL_MODE_PAGE_FLIP` on vblank so each waveform frame scans **exact N complete frames** with zero tearing (verify the moving `sx≈320`/`sx≈0` faint ghost square & vertical stem line vanish!).
+   - Also check `byte[0]` 2-bit shift order (`6,4,2,0` vs `0,2,4,6`) with a 1-px checkerboard/ramp.
+3. **1-bit DU partial updates → WBF greyscale engine → video pause mode:**
+   - Drive only changed pixels (`01` darken, `10` lighten, `00` hold) before adding multi-frame WBF greyscale; optionally test `22407 kHz` (`90 Hz`) and idle video pause / safe HV power-down.
 4. **System bring-up milestones (Issues #1, #4):**
    - Complete Wi-Fi (`regulatory.db`, runtime MAC from `onyxconfig/mac_address`, `wpa_supplicant` + DHCP), `pm2250` charger/battery safety, and then internal eMMC Alpine/Nura rootfs.
 

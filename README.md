@@ -54,8 +54,9 @@ Because mainline Linux already has:
 | Internal-eMMC Alpine / Nura (formerly postmarketOS) `aarch64` rootfs | Planned (after Wi-Fi, power safety & display) |
 | Mainline `pm2250` charger / battery monitor (`qpnp-smblite` / `qpnp-qg-lite` not in-tree) | Needs driver/SPMI |
 | **Mainline DRM/DSI (`CONFIG_DRM_MSM=y`, `v17diag` `v=20/2/20 @ 21413 kHz`, `FIFO=0x11001010`, `0` errors)** | **Verified live** |
-| **🎉 E-Ink solid black-then-white fill + clean `--zero` control (`mode 1`, `v17diag`)** | **Verified live** |
-| Geometry, spatial patterns, greyscale/WBF waveform engine & video pause ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)) | Next |
+| **🎉 E-Ink solid black-then-white fill + clean `--zero 250` (`v17diag` Boot #1)** | **Verified live** |
+| **🎉 Full-screen `758×1024` crisp geometry (`F`, `64×64` square, `4 px` border, diagonal)** | **Verified live** |
+| Isolate `CLKOUT=0x0e36` vs `DSI_SOFT_RESET`, vblank page flips & waveform engine ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)) | Next |
 
 ## What Is Tested vs. Still Open
 
@@ -66,11 +67,11 @@ Because mainline Linux already has:
 - Low-voltage I2C probes: `focaltech@08`, `TPS6518x@68` (`revId=0x66`, `VCOM1=0xa4`), `MXO4300@40` (`0x43402b41`).
 - `ath10k_snoc` Wi-Fi bring-up (`remoteproc0` + `rmtfs -r` + `tqftpserv` → `wlan0` UP).
 - Mainline DRM/DSI (`CONFIG_DRM_MSM=y`, `DPU rev 0x60050000`, `panel-onyx-c69-stub` `301×769`, `vfp=20, vbp=20, vpw=2`, `21413 kHz` ≈ `86.0 Hz`, `qcom,dsi-rgb-swap-grb`, `qcom,dsi-stock-vid-timing-regs`, `FIFO=0x11001010`, `95.6%` HS TX, `0` `dsi_err_worker`/`c69diag` errors for 60+ s, `DCS [3a 07] OK`, `TPS6518x V3P3_EN`).
-- **First solid black-then-white E-Ink fill on mainline `v6.19.14` (`v17diag`, `--live 15 1`)**, followed on the same boot by **`--zero 15 1` leaving the panel 100% untouched white**!
+- **First solid black-then-white E-Ink fill (`v17diag`, `--live 15 1`)**, clean **`--zero 15 1` & `--zero 250 1` ×2**, and **razor-sharp full-screen `758×1024` portrait geometry (`F`, `64×64` square, inset `4 px` border, diagonal)** using `mode 1`, `x = 37 + sy/4`, `y = 7 + (757 - sx)`, `byte[0]` (`v & 0xFF`) only (`byte[1]` ignored!), `01`=black, `10`=white!
 
 **Still open (how to help):**
 - **Wi-Fi completion:** `regulatory.db`, staging factory MAC from `onyxconfig/mac_address` at runtime, `wpa_supplicant`/DHCP association tests.
-- **E-Ink driver completion ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):** spatial/geometry verification (bars, text, borders), testing minimum clean vertical porch (`v=11/2/11` vs `20/2/20`), clean `v17` build without `c69diag` instrumentation, video pause mode, and a safe userspace/kernel WBF waveform + greyscale engine.
+- **E-Ink driver completion ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):** isolate `CLKOUT_TIMING = 0x0e36` vs `DSI_SOFT_RESET` (which woke non-responsive Boot #2), bake into clean non-diag `v17` (also fix `eink_test.c:214` `pg_pin == 1 && pg_reg == 0xfa`), replace `usleep` / in-place `fb0` writes with **DRM double-buffered vblank page flips** (to kill moving tear/ghost echo), then build 1-bit partial updates and a WBF greyscale engine + video pause mode.
 - **Power management:** Mainline `pm2250` / `pm4125` battery monitoring and charging control (for safe continuous wall-power use).
 - **Internal eMMC rootfs:** Designing a clean Alpine `aarch64` / Nura (formerly postmarketOS) layout on `mmcblk0` while preserving bootloader, radio, and calibration partitions.
 - **Hardware revision reports:** Testing on other `C69` batches (eMMC vendor/capacity, `VCOM`, touch/FPGA IDs, `dtbo` differences).

@@ -230,12 +230,22 @@
   - **Strict two-part HV pass gate (same boot, `rc=0` on both):**
     1. **`eink_test --live 15 1`** (`rev=2026-12-25-v3`, `mode 1` stock `AB24 + SWAP_GRB`, `pwrgood OK at 18 ms`, `01=3f 07/08=00 0f=fa`): **100% solid BLACK screen, then 100% solid WHITE screen!** (Post-run: `d0_lo=191,032 d1_lo=191,034`, `FIFO=0x11001010`, `FC=0x2563`, **`0` errors**.)
     2. **`eink_test --zero 15 1`** (`pwrgood OK at 13 ms`, all-zero `fb0`): **100% untouched solid WHITE!** (Post-run: `d0_lo=191,269 d1_lo=191,270`, `FIFO=0x11001010`, `FC=0x35e0`, **`0` errors**.)
+    3. **`eink_test --zero 250 1` ×2** (`~2.80 s`, `pwrgood OK at 11 ms`): **100% untouched solid WHITE!** (`0` errors.)
+- **🎉 Boot #2 wake breakthrough & full-screen `758×1024` geometry solved (`v17diag`):**
+  - Boot #2 initially stayed stuck on the Star splash despite identical `FIFO=0x11001010`, `95.6%` HS, `TMO=0`, `0` errors, live `MISR_VAL` (`fb0=0 → 0xbd7adc77`, `fb0=0xFF → 0xb1dd7406`), `blank 4→0`, cold `MXO4300` power-cycle (`98/37/39`), and all 6 swizzles (`0..5`). (`GPIO 81 TE` polled static `1`.)
+  - **Step A1 woke Boot #2 immediately:** `LP-11 → DSI_SOFT_RESET (+0x118) → CLKOUT_TIMING (+0x0c4) = 0x0e36` (stock `t_clk_post=0x0e, t_clk_pre=0x36`) + 3 stock timing regs → HS (`FIFO=0x11001010`, 1 transient `c69diag[0]` on reset) → **`--live 15 1` flashed solid BLACK → clean WHITE!**
+  - **Full `ED060XH7` pixel format & orientation photo-verified (`eink_geom` → `eink_packtest` → `eink_geom2`):**
+    - `eink_geom` (`8 px/word`, `x=37..164`): crisp `F`/border/rect/diagonal stopped at **exact 50% height (`2:1` squished)**!
+    - `eink_packtest` (`x=37..292`): **`0x0055` (`byte[0]` only)** drove `0%..25%` & `50%..75%` solid black; **`0x5500` (`byte[1]` only)** stayed **100% empty white!**
+    - **`eink_geom2` (`4 px/word` in `byte[0]`, `x=37..292`, `y=7+(757-sx)`, `shift=6-2*(sy%4)`):** **full-screen, razor-sharp upright portrait `F`, perfect `64×64` square, inset `4 px` border, and corner-to-corner diagonal!** (`INTF_PANEL_FORMAT=0x2100` lost zero bits!)
+    - Faint ghost square moved from `sx≈320` (Run 1) to `sx≈0` (Run 2 after clean flash) → **in-place `fb0` / `usleep` tearing** (or frame-boundary slip), not fixed hardware crosstalk!
+    - Final `--live 15 1` cleared the screen cleanly back to solid white (`0` new errors).
 
 ## Next Session Resume Checklist
-1. **E-Ink display polish on `v17diag` ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):**
-   - **Geometry & spatial test:** run distinct left/center/right & top/middle/bottom patterns in `mode 1` to confirm exact `1024×758` coordinate mapping, orientation, and border alignment.
-   - **Optional porch tuning & clean `v17`:** check minimum clean `vfp`/`vbp` (e.g. `11/2/11` = `24` blank lines) and build a clean non-diag `v17` image (keeping `v16.img` and `v17diag.img` preserved).
-   - **Waveform & power management:** build a DU/GC16/WBF refresh engine and pause DSI video / power down `TPS6518x` when idle (matching stock `video pause mode`).
+1. **E-Ink display polish ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):**
+   - **Isolate `CLKOUT_TIMING = 0x0e36` vs `DSI_SOFT_RESET`** across 3 fresh boots (`qcom,dsi-t-clk-post/pre` already in `dsi_host.c`), bake winning config into clean non-diag `v17` (preserve `v16.img` & `v17diag.img`), and fix `scripts/eink_test.c:214` (`pg_pin == 1 && pg_reg == 0xfa`).
+   - **Double-buffered DRM vblank page flips:** replace `usleep(11628)` + in-place `fb0` writes with `DRM_IOCTL_MODE_PAGE_FLIP` so every frame scans cleanly without tearing/ghost echoes; also verify 2-bit shift order (`6,4,2,0` vs `0,2,4,6`).
+   - **1-bit DU partial updates → WBF greyscale engine → video pause mode / safe HV power-down.**
 2. **Hardware Recovery & Fastboot key shortcuts:** Re-verify `abl_a` `GetBootIntoModeRecovery` timing (Power hold + 5× tap) alongside the already-verified Fastboot combo (Center hold ≥ 10 s after power-on) so both recovery paths are reliably documented.
 3. **Wi-Fi association (Issue #1):** Bake static `rmtfs`, `tqftpserv`, `qrtr-lookup`, `regulatory.db*`, and Alpine `iw` + `wpa_supplicant` + `dropbear` into the bring-up `initramfs` (RAM-only `fastboot boot`) and verify `wlan0` association + DHCP + runtime MAC from `onyxconfig/mac_address`.
 4. **Power & charging safety (Issue #4):** Investigate `pm2250` SPMI charger/VADC monitoring & charge-disable control for safe continuous wall-power use.
