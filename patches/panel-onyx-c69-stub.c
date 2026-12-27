@@ -16,11 +16,14 @@
 #include <linux/gpio/consumer.h>
 #include <linux/module.h>
 #include <linux/of.h>
+#include <linux/workqueue.h>
 
 #include <drm/drm_mipi_dsi.h>
 #include <drm/drm_modes.h>
 #include <drm/drm_panel.h>
 #include <drm/drm_probe_helper.h>
+
+extern void msm_dsi_host_c69_resync(struct mipi_dsi_host *host);
 
 struct onyx_c69_stub {
 	struct drm_panel panel;
@@ -30,7 +33,17 @@ struct onyx_c69_stub {
 	struct gpio_desc *fpga_prog_en_gpio;
 	struct gpio_desc *fpga_standby_gpio;
 	struct gpio_desc *fpga_reset_gpio;
+	struct delayed_work resync_work;
 };
+
+static void onyx_c69_stub_resync_work(struct work_struct *work)
+{
+	struct onyx_c69_stub *ctx =
+		container_of(to_delayed_work(work), struct onyx_c69_stub, resync_work);
+
+	if (ctx->dsi && ctx->dsi->host)
+		msm_dsi_host_c69_resync(ctx->dsi->host);
+}
 
 static inline struct onyx_c69_stub *to_onyx_c69_stub(struct drm_panel *panel)
 {
@@ -104,6 +117,23 @@ static int onyx_c69_stub_prepare(struct drm_panel *panel)
 	return 0;
 }
 
+static int onyx_c69_stub_enable(struct drm_panel *panel)
+{
+	struct onyx_c69_stub *ctx = to_onyx_c69_stub(panel);
+
+	/* Allow DPU INTF1 and HS video to settle, then resync DSI0 once for MXO4300 */
+	schedule_delayed_work(&ctx->resync_work, msecs_to_jiffies(200));
+	return 0;
+}
+
+static int onyx_c69_stub_disable(struct drm_panel *panel)
+{
+	struct onyx_c69_stub *ctx = to_onyx_c69_stub(panel);
+
+	cancel_delayed_work_sync(&ctx->resync_work);
+	return 0;
+}
+
 static int onyx_c69_stub_unprepare(struct drm_panel *panel)
 {
 	return 0;
@@ -118,6 +148,8 @@ static int onyx_c69_stub_get_modes(struct drm_panel *panel,
 
 static const struct drm_panel_funcs onyx_c69_stub_funcs = {
 	.prepare = onyx_c69_stub_prepare,
+	.enable = onyx_c69_stub_enable,
+	.disable = onyx_c69_stub_disable,
 	.unprepare = onyx_c69_stub_unprepare,
 	.get_modes = onyx_c69_stub_get_modes,
 };
@@ -135,6 +167,7 @@ static int onyx_c69_stub_probe(struct mipi_dsi_device *dsi)
 		return PTR_ERR(ctx);
 
 	ctx->dsi = dsi;
+	INIT_DELAYED_WORK(&ctx->resync_work, onyx_c69_stub_resync_work);
 	ctx->reset_gpio = devm_gpiod_get_optional(dev, "reset", GPIOD_OUT_LOW);
 	if (IS_ERR(ctx->reset_gpio))
 		return dev_err_probe(dev, PTR_ERR(ctx->reset_gpio),
@@ -176,7 +209,7 @@ static int onyx_c69_stub_probe(struct mipi_dsi_device *dsi)
 		return dev_err_probe(dev, ret, "failed to attach DSI\n");
 	}
 
-	dev_info(dev, "Onyx C69HD stub DSI panel ready (v17diag: 301x769 v=20/2/20 @ 21413 kHz ~86 Hz, sync_event, HV OFF)\n");
+	dev_info(dev, "Onyx C69HD stub DSI panel ready (v18: 301x769 v=20/2/20 @ 21413 kHz, post-enable DSI0 resync, HV OFF)\n");
 	return 0;
 }
 
@@ -184,6 +217,7 @@ static void onyx_c69_stub_remove(struct mipi_dsi_device *dsi)
 {
 	struct onyx_c69_stub *ctx = mipi_dsi_get_drvdata(dsi);
 
+	cancel_delayed_work_sync(&ctx->resync_work);
 	mipi_dsi_detach(dsi);
 	drm_panel_remove(&ctx->panel);
 }

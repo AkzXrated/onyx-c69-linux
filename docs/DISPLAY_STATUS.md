@@ -6,9 +6,17 @@
 
 ---
 
-## 1. Current Status & Key Findings (`v17diag` Milestone — Solid Black→White Achieved!)
+## 1. Current Status & Key Findings (`v18` Milestone — 3/3 Boots Reliable, Vblank DRM Verified!)
 
-- **Known-good checkpoints preserved:** `out/c69-mainline-shim-v16.img` (untouched) and **`out/c69-mainline-shim-v17diag.img`** (first clean solid black→white + clean `--zero`!).
+- **Known-good checkpoints preserved:** `out/c69-mainline-shim-v16.img`, `out/c69-mainline-shim-v17diag.img`, `out/c69-mainline-shim-v17.img`, and **`out/c69-mainline-shim-v18.img`** (3/3 boots reliable with zero manual pokes!).
+- **🎉 `v18` PROVEN 3/3 ON FRESH BOOTS (`2026-12-27`):**
+  - **Root cause of Boot #2 stuck-on-splash isolated:** `v17` (with `qcom,dsi-t-clk-post=<0x0e>`, `qcom,dsi-t-clk-pre=<0x36>` = `0x0e36` from boot, zero `c69diag`) **still stuck on Star logo**, then **immediately woke** when running just `LP-11 → DSI_SOFT_RESET (+0x118) → restore → HS` with `0x0e36` unchanged!
+  - **Baked cleanly into `v18`:** `msm_dsi_host_c69_resync()` in `patches/dsi-host-c69.patch` (`b = msm_host->ctrl_base - 4`, since `ctrl_base` is `0x5e94004` on 6G v2.4) scheduled `200 ms` after `onyx_c69_stub_enable()`.
+  - **3/3 fresh Android→fastboot→RAM boots passed** (`FIFO=0x11001010`, `95.6–95.7%` HS, `TMO=0`, `CLKOUT=0x0e36`, 1–3 transient `status=6` on reset only, **`0` ongoing errors**): every boot flashed **solid BLACK → solid WHITE** on `--live 15` and stayed **100% untouched WHITE** on `--zero 15`!
+- **🎉 Double-buffered DRM `ABGR8888` vblank page flips ([scripts/eink_drm_flip.c](../scripts/eink_drm_flip.c)):**
+  - Eliminated the moving ghost square & tearing completely (`F`, `64×64` square, inset `4 px` border, corner-to-corner diagonal are museum-quality razor-sharp; only a faint single-pixel vertical coupling trace under `F`'s stem remains on raw single-pulse `01`).
+  - **Sub-byte bit order proven (`--comb` vs `--comb-rev`):** `shift = 6 - 2*(sy%4)` (**`MSB→LSB: 6, 4, 2, 0`**) produced a laser-straight 2-px diagonal; `shift = 2*(sy%4)` shattered it into a **4-px dashed sawtooth**!
+- **Fixed strict `pwrgood` check in [scripts/eink_test.c](../scripts/eink_test.c):** line `214` now requires `pg_pin == 1 && pg_reg == 0xfa` (matching `scripts/eink_drm_flip.c`).
 - **🎉 FIRST SOLID BLACK-THEN-WHITE FILL ON MAINLINE LINUX `v6.19.14` (`2026-12-27`):**
   - **Root cause found & fixed:** stock `vfp=2, vbp=2, vpw=2` leaves only `6` vertical blanking lines, below QCM2290 DPU's `prog_fetch_lines_worst_case = 24` lines (`dpu_6_5_qcm2290.h:89`), causing `VIDEO_MDP_FIFO` + `DLN0/1_HS_FIFO` overflow/underflow on **990/990 frames**.
   - **Fix in `panel-onyx-c69-stub.c` (`v17diag`):** raised only vertical porches to **`vfp=20, vbp=20, vpw=2` (`vtotal=811`)** while keeping stock horizontal geometry (`h=301+2+2+2=307`) and stock link/line rate (**`21,413 kHz` ≈ `86.0 Hz`**).
@@ -60,10 +68,10 @@
     - **DPU `INTF1` vs `DSI0` decode:** exact mathematical match on active H/V, totals, sync pulses, and `DISPLAY_DATA_HCTL`; `INTF_PANEL_FORMAT (+0x090) = 0x00002100` (note: `BPC8=3` in `mdp_common.xml.h`, yet bits `5..0` read `0`); **`INTF_PROG_FETCH_START (+0x170) = 0x00039f00` (`307*773 + 1`, vs QCM2290 `prog_fetch_lines_worst_case = 24` lines!).**
     - **🎉 Breakthrough — `vporch_20` eliminates the 90 Hz `DPU → DSI0` FIFO storm!** Increasing only vertical porches (`vfp=20, vbp=20, vpw=2`, `vt=811`, `clk=22407 kHz`, keeping **`width=301` and `h=2/2/2` unchanged**) yielded **`FIFO=0x11001010`**, **`ERR=0x00089888`**, **`TMO=0`**, **`95.7%` HS** (`191,379/200,000` d0_lo, `4.3%` LP-11 matching `42/811` V-blank), and **`DELTA_c69diag_n=0` over 10 s!** (Widths `300`/`302` still hit `900/10 s`, `w304` dropped to LP-11 dead link, `hporch_20` hit LP-11 + `255,060/10 s` storm.) Step 3 (start-order test) was skipped because `vporch_20` passed.
 - **Open issues (tracked in [Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):**
-  - `v17diag` solved both the 90 Hz FIFO storm and clean solid black→white fills (verified with same-boot `--live 15 1` + `--zero 15 1`).
-  - Remaining work: geometry/spatial verification (bars, borders, orientation), waveform/greyscale engine, checking minimum clean `vfp`/`vbp` (e.g. `11/2/11` = `24` blank lines), video pause mode, and building a clean non-diag `v17` image.
+  - Display bring-up is **solved and 3/3 reliable** on `v18` (solid fills, untouched zeros, tearing-free `758×1024` vblank DRM, exact pixel/bit order proven).
+  - Remaining display work: 1-bit DU partial updates (`01` darken, `10` lighten, `00` hold), multi-frame WBF greyscale engine, idle video pause / safe HV power-down, and optional `22407 kHz` (`90 Hz`) test.
   - Note: `DLN0_ERR_CONTENTION_LP0` (`0x00089888`, bit 12) still reads set in `ERR` even with `FIFO=0x11001010` and `0` `DSI_IRQ_ERROR` interrupts (same as clean `TPG=0x15`).
-  - `BLLP_POWER_STOP` (`0x1000`: `0x9130` or `0x1130`) is required for `W=301` HS TX (`0x8130` and `0x0130` drop to `0/150k`). `CLKOUT=0x0e36` gave identical HS TX (`148,907/150k`) to `0x0918`.
+  - `BLLP_POWER_STOP` (`0x1000`: `0x9130` or `0x1130`) is required for `W=301` HS TX (`0x8130` and `0x0130` drop to `0/150k`).
 - **Safety & pass-gate rules (updated `2026-12-27`):**
   - **Stop long `2.8 s` (`250`-frame) HV runs** until `fb0=0` is proven harmless (darkening on all-zero `fb0` means non-frame signals are driving the glass — repeating risks DC damage).
   - **Strict two-part pass gate on the *same* boot:** a `--live 15 1` that visibly changes the screen, **followed by** zeros that leave it untouched. Only run `250`-frame zeros after the first part passes, and abort at the first darkening.
@@ -198,22 +206,22 @@ Under mainline `/dev/fb0` (`XR24`, memory `[B, G, R, X]`):
 | **`v17diag` Boot #2 (before Step A1)** | Fresh reboot, `blank 4→0`, cold `MXO4300` power-cycle, modes `0..5` | **`0`** | **`OK`** | Untouched Star splash (`MISR` live: `0xbd7adc77`/`0xb1dd7406`; `fb0/blank` read `4` at boot; `eink_test.c:214` logged `gpio=0 \|\| reg==0xfa` once) |
 | **`v17diag` Boot #2 (Step A1: `0x0e36` + soft-reset)** | `LP-11 → SOFT_RESET → CLKOUT=0x0e36` + 3 timing regs → HS | 1 transient on reset | **`OK`** | **🎉 Woke Boot #2! `--live 15 1` = solid BLACK → clean WHITE!** |
 | **`v17diag` (`eink_geom` / `packtest` / `geom2`)** | Full-screen `758×1024` orientation & `byte[0]` vs `byte[1]` proof | **`0`** new | **`OK`** | **🎉 Razor-sharp upright portrait `F`, `64×64` square, `4 px` border & diagonal!** Proved `4 px/word` in `byte[0]` (`x=37..292`); moving faint ghost (`sx≈320` → `sx≈0`) = `usleep`/in-place `fb0` tearing |
+| **`v17` (clean non-diag, `CLKOUT=0x0e36`)** | Boot #1 with `0x0e36` from boot (no `c69diag`), then post-boot `DSI_SOFT_RESET` | **`0`** (1 on rst) | **`OK`** | Boot stuck on Star logo (proved **`0x0e36` alone is NOT the fix**); post-boot `LP-11 → SOFT_RESET → HS` immediately woke it (black→white)! |
+| **`v17` + `eink_drm_flip` (`--geom`, `--comb`, `--comb-rev`)** | Double-buffered `ABGR8888` vblank `PAGE_FLIP` | **`0`** new | **`OK`** | **🎉 Ghost square & tearing GONE!** `--comb` (`6,4,2,0`) = laser-straight diagonal; `--comb-rev` (`0,2,4,6`) = 4-px sawtooth! |
+| **`v18` (3/3 fresh boots, zero manual pokes!)** | Baked `msm_dsi_host_c69_resync()` (`ctrl_base - 4`) into kernel `enable()` + `200 ms` delayed work | 1–3 on rst, **`0`** ongoing | **`OK`** | **🎉 3/3 PASS!** All 3 boots (`FIFO=0x11001010`, `95.6–95.7%` HS, `CLKOUT=0x0e36`): `--live 15` = solid BLACK→WHITE, `--zero 15` = untouched WHITE! |
 | Reboot to Android | `reboot -f` | N/A | N/A | Screen clears back to 100% normal in `~18 s` |
 
 ---
 
-## 8. Decisive Next Steps (Next Session!)
+## 8. Decisive Next Steps (From Working `v18` to Daily-Driver Dashboard!)
 
-1. **Separate `CLKOUT_TIMING = 0x0e36` vs `DSI_SOFT_RESET`:**
-   - Test `CLKOUT = 0x0e36` vs `0x0918` across 3 fresh boots (`qcom,dsi-t-clk-post/pre` is already in `dsi_host.c`) so we know whether `0x0e36` fixes the boot-to-boot `MXO4300` lock race!
-   - Build clean non-diag `v17` (keep `v16.img` and `v17diag.img` preserved), and fix `scripts/eink_test.c:214` (`pg_pin == 1 && pg_reg == 0xfa`).
-2. **Eliminate tearing/ghosting with DRM double-buffered vblank page flips:**
-   - Replace `usleep(11628)` + in-place `fb0` writes with `/dev/dri/card0` `DRM_IOCTL_MODE_PAGE_FLIP` on vblank so each waveform frame scans **exact N complete frames** with zero tearing (verify the moving `sx≈320`/`sx≈0` faint ghost square & vertical stem line vanish!).
-   - Also check `byte[0]` 2-bit shift order (`6,4,2,0` vs `0,2,4,6`) with a 1-px checkerboard/ramp.
-3. **1-bit DU partial updates → WBF greyscale engine → video pause mode:**
-   - Drive only changed pixels (`01` darken, `10` lighten, `00` hold) before adding multi-frame WBF greyscale; optionally test `22407 kHz` (`90 Hz`) and idle video pause / safe HV power-down.
-4. **System bring-up milestones (Issues #1, #4):**
-   - Complete Wi-Fi (`regulatory.db`, runtime MAC from `onyxconfig/mac_address`, `wpa_supplicant` + DHCP), `pm2250` charger/battery safety, and then internal eMMC Alpine/Nura rootfs.
+1. **1-bit DU partial update renderer & clean crash-safe HV handling:**
+   - Build a clean `758×1024` 1-bit framebuffer updater on top of [scripts/eink_drm_flip.c](../scripts/eink_drm_flip.c) driving only changed pixels (`01` darken, `10` lighten, `00` hold), with text/UI rendering + clean full-flash anti-ghosting every N updates.
+   - Add idle **video pause** / `TPS6518x` power-down (`500 ms` delay, matching stock) and wrap `TPS6518x` in a minimal kernel driver or watchdog-protected daemon.
+2. **Multi-frame WBF greyscale engine (optional after crisp 1-bit works):**
+   - Implement GC16/DU LUTs from the locally extracted WBF or a clean open-source LUT; optionally test `22407 kHz` (`90 Hz`).
+3. **System bring-up milestones (Issues #1, #4):**
+   - Complete Wi-Fi (`regulatory.db`, runtime MAC from `onyxconfig/mac_address`, `wpa_supplicant` + DHCP, `dropbear`), `pm2250` charger/battery safety, touchscreen (`focaltech@08`), and then internal eMMC Alpine/Nura rootfs.
 
 ---
 

@@ -1,5 +1,5 @@
 diff --git a/drivers/gpu/drm/msm/dsi/dsi_host.c b/drivers/gpu/drm/msm/dsi/dsi_host.c
-index db6da9937..a449ec1b3 100644
+index db6da9937..71b4431ad 100644
 --- a/drivers/gpu/drm/msm/dsi/dsi_host.c
 +++ b/drivers/gpu/drm/msm/dsi/dsi_host.c
 @@ -810,9 +810,12 @@ static void dsi_ctrl_enable(struct msm_dsi_host *msm_host,
@@ -73,3 +73,97 @@ index db6da9937..a449ec1b3 100644
  	dsi_write(msm_host, REG_DSI_CTRL, data);
  
  	if (msm_host->cphy_mode)
+@@ -2665,3 +2691,93 @@ struct drm_dsc_config *msm_dsi_host_get_dsc_config(struct mipi_dsi_host *host)
+ 
+ 	return msm_host->dsc;
+ }
++
++/*
++ * Onyx C69HD (MXO4300) post-enable LP-11 -> DSI_SOFT_RESET -> restore -> HS.
++ * On QCM2290 6G v2.4, resetting DSI0 once INTF1 is streaming and MXO4300 is
++ * awake reliably locks the FPGA onto the video stream on every boot.
++ */
++void msm_dsi_host_c69_resync(struct mipi_dsi_host *host);
++void msm_dsi_host_c69_resync(struct mipi_dsi_host *host)
++{
++	struct msm_dsi_host *msm_host = to_msm_dsi_host(host);
++	void __iomem *b;
++	u32 s_ctrl, s_vid0, s_vid1, s_ah, s_av, s_tot;
++	u32 s_hs, s_vh, s_vv, s_trig, s_lctrl, s_swap;
++	u32 s_lp, s_clkout, s_eot, s_mask, s_intr, s_cctrl;
++
++	if (!msm_host->ctrl_base ||
++	    !of_property_read_bool(msm_host->pdev->dev.of_node,
++				   "qcom,dsi-stock-vid-timing-regs"))
++		return;
++
++	/* On QCM2290 6G v2.4, msm_host->ctrl_base points to 0x5e94004 (offset +4). */
++	b = msm_host->ctrl_base - 4;
++
++	s_ctrl = readl(b + 0x004);
++	s_vid0 = readl(b + 0x010);
++	s_vid1 = readl(b + 0x020);
++	s_ah = readl(b + 0x024);
++	s_av = readl(b + 0x028);
++	s_tot = readl(b + 0x02c);
++	s_hs = readl(b + 0x030);
++	s_vh = readl(b + 0x034);
++	s_vv = readl(b + 0x038);
++	s_trig = readl(b + 0x084);
++	s_lctrl = readl(b + 0x0ac);
++	s_swap = readl(b + 0x0b0);
++	s_lp = readl(b + 0x0b8);
++	s_clkout = readl(b + 0x0c4);
++	s_eot = readl(b + 0x0cc);
++	s_mask = readl(b + 0x10c);
++	s_intr = readl(b + 0x110);
++	s_cctrl = readl(b + 0x11c);
++
++	writel(s_ctrl & ~6u, b + 0x004);
++	writel(0, b + 0x0ac);
++	usleep_range(2000, 3000);
++
++	writel(0x23f, b + 0x11c);
++	wmb();
++	writel(1, b + 0x118);
++	wmb();
++	usleep_range(1000, 2000);
++	writel(0, b + 0x118);
++	wmb();
++	usleep_range(1000, 2000);
++
++	writel(s_vid0, b + 0x010);
++	writel(s_vid1, b + 0x020);
++	writel(s_ah, b + 0x024);
++	writel(s_av, b + 0x028);
++	writel(s_tot, b + 0x02c);
++	writel(s_hs, b + 0x030);
++	writel(s_vh, b + 0x034);
++	writel(s_vv, b + 0x038);
++	writel(s_trig, b + 0x084);
++	writel(s_swap, b + 0x0b0);
++	writel(s_lp, b + 0x0b8);
++	writel(0x0003fd08, b + 0x0bc);
++	writel(s_clkout, b + 0x0c4);
++	writel(s_eot, b + 0x0cc);
++	writel(s_cctrl, b + 0x11c);
++	writel(0x00010100, b + 0x0a4);
++	writel(s_mask, b + 0x10c);
++	writel(s_intr, b + 0x110);
++	writel(s_lctrl, b + 0x0ac);
++	writel(1, b + 0x1e4);
++	wmb();
++	writel(s_ctrl, b + 0x004);
++	wmb();
++	msleep(50);
++
++	writel(0xffffffffu, b + 0x00c);
++	writel(0xffffffffu, b + 0x0b4);
++	writel(0xffffffffu, b + 0x0c0);
++	wmb();
++
++	dev_info(&msm_host->pdev->dev,
++		 "C69HD post-enable DSI0 LP-11 -> soft-reset -> HS resync done (CLKOUT=0x%08x)\n",
++		 readl(b + 0x0c4));
++}
++EXPORT_SYMBOL_GPL(msm_dsi_host_c69_resync);

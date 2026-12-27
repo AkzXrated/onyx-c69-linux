@@ -240,12 +240,19 @@
     - **`eink_geom2` (`4 px/word` in `byte[0]`, `x=37..292`, `y=7+(757-sx)`, `shift=6-2*(sy%4)`):** **full-screen, razor-sharp upright portrait `F`, perfect `64×64` square, inset `4 px` border, and corner-to-corner diagonal!** (`INTF_PANEL_FORMAT=0x2100` lost zero bits!)
     - Faint ghost square moved from `sx≈320` (Run 1) to `sx≈0` (Run 2 after clean flash) → **in-place `fb0` / `usleep` tearing** (or frame-boundary slip), not fixed hardware crosstalk!
     - Final `--live 15 1` cleared the screen cleanly back to solid white (`0` new errors).
+- **🎉 `v17` isolation, `eink_drm_flip` vblank proof & `v18` 3/3 BOOTS PASSED (later same day):**
+  - Enabled `qcom,dsi-t-clk-post = <0x0e>` / `qcom,dsi-t-clk-pre = <0x36>` in `dts/qcs2290-onyx-c69.dts`, fixed `scripts/eink_test.c:214` (`pg_pin == 1 && pg_reg == 0xfa`), built clean non-diag `out/c69-mainline-shim-v17.img`.
+  - **`v17` Boot #1 proved `CLKOUT=0x0e36` alone is NOT the fix:** stuck on Star logo from boot (`FIFO=0x11001010`, `0` errors); running just post-boot `LP-11 → DSI_SOFT_RESET → HS` (with `0x0e36` unchanged) immediately flashed **solid BLACK → solid WHITE**!
+  - **Double-buffered DRM `ABGR8888` vblank page flips ([scripts/eink_drm_flip.c](../scripts/eink_drm_flip.c)):**
+    - `--geom 15`: **ghost square & tearing 100% gone** (razor-sharp `F`, `64×64` square, `4 px` border, diagonal; only a faint 1-px vertical coupling line beneath `F`'s stem).
+    - `--comb 15` (`shift = 6 - 2*(sy%4)`) = **laser-straight diagonal** vs `--comb-rev 15` (`shift = 2*(sy%4)`) = **4-px dashed sawtooth** → **`MSB→LSB: 6, 4, 2, 0` 100% proven!**
+  - **Built `out/c69-mainline-shim-v18.img`** adding `msm_dsi_host_c69_resync()` (`b = msm_host->ctrl_base - 4`, since `ctrl_base` is `0x5e94004` on 6G v2.4) triggered via `200 ms` delayed work in `onyx_c69_stub_enable()`. (Preserved `v16.img`, `v17diag.img`, `v17.img` untouched.)
+  - **3/3 fresh Android→fastboot→RAM boots PASSED** with zero manual pokes (`FIFO=0x11001010`, `95.6–95.7%` HS, `TMO=0`, `CLKOUT=0x0e36`, 1–3 transient `status=6` on reset only, **`0` ongoing errors**): every boot flashed **solid BLACK → solid WHITE** on `--live 15` and stayed **100% untouched WHITE** on `--zero 15`!
 
 ## Next Session Resume Checklist
-1. **E-Ink display polish ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):**
-   - **Isolate `CLKOUT_TIMING = 0x0e36` vs `DSI_SOFT_RESET`** across 3 fresh boots (`qcom,dsi-t-clk-post/pre` already in `dsi_host.c`), bake winning config into clean non-diag `v17` (preserve `v16.img` & `v17diag.img`), and fix `scripts/eink_test.c:214` (`pg_pin == 1 && pg_reg == 0xfa`).
-   - **Double-buffered DRM vblank page flips:** replace `usleep(11628)` + in-place `fb0` writes with `DRM_IOCTL_MODE_PAGE_FLIP` so every frame scans cleanly without tearing/ghost echoes; also verify 2-bit shift order (`6,4,2,0` vs `0,2,4,6`).
-   - **1-bit DU partial updates → WBF greyscale engine → video pause mode / safe HV power-down.**
+1. **E-Ink display driver & UI ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):**
+   - Build a 1-bit DU partial-update renderer on top of [scripts/eink_drm_flip.c](../scripts/eink_drm_flip.c) (`01` darken, `10` lighten, `00` hold) with crisp text/dashboard layout and periodic full-flash anti-ghosting.
+   - Add idle video pause / safe HV power-down (`500 ms` delay) + crash-safe `TPS6518x` wrapper; optionally add multi-frame WBF greyscale & test `22407 kHz` (`90 Hz`).
 2. **Hardware Recovery & Fastboot key shortcuts:** Re-verify `abl_a` `GetBootIntoModeRecovery` timing (Power hold + 5× tap) alongside the already-verified Fastboot combo (Center hold ≥ 10 s after power-on) so both recovery paths are reliably documented.
 3. **Wi-Fi association (Issue #1):** Bake static `rmtfs`, `tqftpserv`, `qrtr-lookup`, `regulatory.db*`, and Alpine `iw` + `wpa_supplicant` + `dropbear` into the bring-up `initramfs` (RAM-only `fastboot boot`) and verify `wlan0` association + DHCP + runtime MAC from `onyxconfig/mac_address`.
 4. **Power & charging safety (Issue #4):** Investigate `pm2250` SPMI charger/VADC monitoring & charge-disable control for safe continuous wall-power use.

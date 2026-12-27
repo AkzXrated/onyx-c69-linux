@@ -31,9 +31,9 @@ The Onyx Boox `C69_M_STAR` runs on Qualcomm `QCS2290` / Scuba IoT (`qcm2290` / `
 5. **Power & charging safety — Open**
    - `qpnp-smblite` and `qpnp-qg-lite` are **not** in-tree in mainline `v6.19.14` (`/sys/class/power_supply` is empty).
    - Investigate `pm2250` SPMI charger/VADC monitoring and charge-disable control before running unattended on continuous wall power.
-6. **Display (Track 2 integration) — In progress (`v16`, `99.39%` HS TX working)**
-   - **Done:** `CONFIG_DRM_MSM=y` (`301×769 @ 90 Hz`), `qcom,dsi-rgb-swap-grb`, `qcom,dsi-stock-vid-timing-regs` (`99.39%` HS TX on both lanes), `DCS [3a 07] OK`, and `TPS6518x V3P3_EN (0x20)` eliminating vertical-line HV artifacts.
-   - **Open ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):** `2026-12-25` tests disproved "`CTRL` byte alone" and exposed `v16` boot-to-boot/state sensitivity (Boot `20:26` darkened even at all-zero `fb0`, while Boots `20:07` and `20:36` stayed clean with `DSI0_CTRL=0x133`) — focus on resolving `status=6` (`DLN0_ERR_CONTENTION_LP0` + `FIFO` bits `18`/`22`) and stock `phy-timings`/video pause parity before more pattern tweaks, then wrap into a minimal `tps65185` driver + waveform engine.
+6. **Display (Track 2 integration) — Verified live (`v18`, 3/3 fresh boots!)**
+   - **Done:** `CONFIG_DRM_MSM=y` (`v=20/2/20 @ 21413 kHz`, `FIFO=0x11001010`, `0` ongoing errors), `qcom,dsi-rgb-swap-grb`, `qcom,dsi-stock-vid-timing-regs`, `qcom,dsi-t-clk-post/pre` (`0x0e`/`0x36`), kernel post-enable `LP-11 → DSI_SOFT_RESET → HS` resync (`v18` **3/3 fresh boots** passed solid black→white + clean `--zero 15`), `TPS6518x V3P3_EN`, and tearing-free double-buffered `ABGR8888` vblank page flips (`scripts/eink_drm_flip.c`, `4 px/word` in `byte[0]`, shift `6,4,2,0`).
+   - **Remaining ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):** 1-bit DU partial updates, multi-frame WBF greyscale engine, idle video pause / safe HV power-down, and a minimal kernel `tps65185` driver (or watchdog-safe daemon).
 7. **Target userspace: Internal eMMC (`mmcblk0`) — Planned (after Wi-Fi, power safety & display)**
    - Keep **RAM-only `fastboot boot` testing mandatory** until Wi-Fi, power safety, and display are verified.
    - Install **Alpine `aarch64`** / **Nura (formerly postmarketOS)** directly onto internal eMMC (`mmcblk0`, repurposing Android OS space such as `userdata` / `super` once validated) for fast `HS400` latency and clean single-OS operation.

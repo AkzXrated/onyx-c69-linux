@@ -404,6 +404,8 @@
 	vdda-supply = <&pm4125_l5>;
 	qcom,dsi-rgb-swap-grb;
 	qcom,dsi-stock-vid-timing-regs;
+	qcom,dsi-t-clk-post = <0x0e>;
+	qcom,dsi-t-clk-pre = <0x36>;
 	status = "okay";
 
 	panel@0 {

@@ -211,7 +211,7 @@ static int tps_hv_enable(int print_regs) {
             return -1;
         }
         int pg_pin = get_line_val(g_pg_fd);
-        if (pg_pin == 1 || pg_reg == 0xfa) {
+        if (pg_pin == 1 && pg_reg == 0xfa) {
             pg_ok = 1;
             if (print_regs)
                 printf("pwrgood OK at %d ms! (gpio=%d, reg0x0f=0x%02x)\n", i, pg_pin, pg_reg);
@@ -219,8 +219,9 @@ static int tps_hv_enable(int print_regs) {
         }
         usleep(1000);
     }
-    if (!pg_ok && pg_reg != 0xfa) {
-        fprintf(stderr, "pwrgood failed (reg0x0f=0x%02x) — shutting down HV!\n", pg_reg);
+    if (!pg_ok) {
+        fprintf(stderr, "pwrgood failed (gpio=%d, reg0x0f=0x%02x) — shutting down HV!\n",
+                get_line_val(g_pg_fd), pg_reg);
         return -1;
     }
 
