@@ -195,6 +195,19 @@
     - Restored `0x133` (`d0_lo=198,717`, `FIFO=0x11441019`, `w1c_100ms=0x11551011`, `ERR=0x00089888`) and re-ran `--nop 250 4 0x000000`: **still 100% clean!**
   - **Takeaway:** Huge course correction — **both** the "`CTRL` byte alone" theory AND a simple "`0x132` vs `0x133`" conclusion are ruled out. `v16` exhibits **boot-to-boot / state sensitivity**: Boot `20:26` darkened on all 4 runs including all-zero `fb0`, while Boots `20:07` and `20:36` stayed clean with `DSI0_CTRL=0x133` (`20:26` ran `0x7e0000` first; `20:36` froze `0x132` first and hit `w1c_100ms=0x11551011`). Stop tweaking `eink_test.c` patterns until `DSI0`'s `status=6` / `LP0_CONTENTION` / `FIFO` errors are captured and fixed.
 
+## 2026-12-27 — Session 8 (`eink-solid-fill` branch): Export Patches, Sanitized TWRP Log & `v16diag` 3-Boot Capture (HV OFF)
+
+- **Exported & pushed (`6b8c957`) for external/Claude review:**
+  - `patches/dsi-host-c69.patch`, `patches/dsi-phy-14nm-c69.patch`, `patches/panel-kconfig-makefile.patch`, `patches/panel-onyx-c69-stub.c`.
+  - Sanitized display excerpt `docs/twrp_display_dmesg.txt` (363 lines, first `mxo`/`pll`/`tps`/`dsi` probe through `onyx_epdc_powerdown()`, zero secrets).
+- **Adopted stricter safety & pass-gate rules:** no more repeated `2.8 s` (`250`-frame) HV runs while all-zero `fb0` can darken the panel; pass gate requires **both** on the same boot (`--live 15 1` visibly changes screen, then zeros leave it untouched).
+- **Built `out/c69-mainline-shim-v16diag.img`** (`patches/dsi-host-c69-v16diag.patch`, keeping `out/c69-mainline-shim-v16.img` untouched) with read-only pre-W1C capture in `dsi_error()` and ran **3 fresh Android→fastboot boots (HV strictly OFF)** → [docs/v16diag_3boot_log.txt](v16diag_3boot_log.txt):
+  - **All 3 boots 100% consistent at `90 Hz` (`~11.11 ms` period, `n=990`):**
+    - Boot 1: `fifo_b0=978 fifo_b3=990 fifo_b18=990 fifo_b22=990 lp0=980 phy_oth=0 tmo=0 clk=0 ack=0`
+    - Boot 2: `fifo_b0=982 fifo_b3=990 fifo_b18=990 fifo_b22=990 lp0=984 phy_oth=0 tmo=0 clk=0 ack=0`
+    - Boot 3: `fifo_b0=979 fifo_b3=990 fifo_b18=990 fifo_b22=990 lp0=982 phy_oth=0 tmo=0 clk=0 ack=0`
+  - **Major finding:** raw `FIFO_STATUS` is `11cc1019` (HS, `lane=00001f0c`), `11dd1018`/`11dd1019` (LP-11, `lane=00001f0f`), and occasional `11ee1019` (`FULL` bits `17`/`21`). **`VIDEO_MDP_FIFO_UNDERFLOW` (bit 3) AND `DLN0/1_HS_FIFO_OVERFLOW` (bits 18/22) AND `DLN0/1_HS_FIFO_UNDERFLOW` (bits 19/23) fire on 990/990 frames!**
+
 ## Next Session Resume Checklist
 1. **E-Ink display on preserved `out/c69-mainline-shim-v16.img` ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)) — stop tweaking `eink_test.c` patterns until `fb0=0` is reliably clean:**
    - Test why Boot `20:26` (ran `--nop 250 4` `0x7e0000` first!) entered the darkening state while Boots `20:07` and `20:36` stayed clean.

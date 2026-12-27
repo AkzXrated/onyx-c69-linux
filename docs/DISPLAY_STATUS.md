@@ -33,11 +33,19 @@
         - `--nop 250 4 0x000000` with `DSI0_CTRL = 0x132` (`ENABLE=0`, `d0_lo=d1_lo=200k`, `FIFO=0x11551010`): **100% clean**.
         - Re-run of `--nop 250 4 0x000000` with `DSI0_CTRL = 0x133` restored (`d0_lo=198,717`, `FIFO=0x11441019`, `w1c_100ms=0x11551011`, `ERR=0x00089888`): **still 100% clean!**
       - **What this means:** Huge course correction — **both** the "`CTRL` byte alone" theory (2026-12-22) **and** a naive "`0x132` vs `0x133` always darkens" conclusion are ruled out. `v16` shows **boot-to-boot/state sensitivity** (Boot `20:26` darkened on all 4 runs including all-zero `fb0`, while Boots `20:07` and `20:36` stayed clean with `DSI0_CTRL=0x133`!). That means `eink_test.c` timing/swizzle tweaks are **not** the blocker — we must capture `DSI0`'s raw errors (`dsi_error()` pre-W1C in `v16diag`) and restore stock link parity (`phy-timings`, `EOT`, `LANE_CTRL`, `post_enable` DCS, video pause mode).
+  - **`v16diag` pre-W1C error capture (3 fresh boots, HV strictly OFF — [docs/v16diag_3boot_log.txt](v16diag_3boot_log.txt)):**
+    - Period is exactly **`~11.11 ms` (`90 Hz`)** across every single frame on all 3 boots!
+    - **Boot 1 (`n=990`):** `fifo_b0=978`, **`fifo_b3=990`**, **`fifo_b18=990`**, **`fifo_b22=990`**, **`lp0=980`**, `phy_oth=0`, `tmo=0`, `clk=0`, `ack=0`.
+    - **Boot 2 (`n=990`):** `fifo_b0=982`, **`fifo_b3=990`**, **`fifo_b18=990`**, **`fifo_b22=990`**, **`lp0=984`**, `phy_oth=0`, `tmo=0`, `clk=0`, `ack=0`.
+    - **Boot 3 (`n=990`):** `fifo_b0=979`, **`fifo_b3=990`**, **`fifo_b18=990`**, **`fifo_b22=990`**, **`lp0=982`**, `phy_oth=0`, `tmo=0`, `clk=0`, `ack=0`.
+    - **Raw `fifo` patterns:** `11cc1019` (when `lane=00001f0c` HS), `11dd1018`/`11dd1019` (when `lane=00001f0f` LP-11), and occasional `11ee1019` (`FULL` bits `17`/`21`!). That means **bit 3 (`VIDEO_MDP_FIFO_UNDERFLOW`), bits 18/22 (`DLN0/1_HS_FIFO_OVERFLOW`), AND bits 19/23 (`DLN0/1_HS_FIFO_UNDERFLOW`) are ALL firing on 100.0% (990/990) of frames!** *(Note: `0x5e9400c` stays `0` for `tmo`/`clk`/`ack`/`phy_oth`.)*
 - **Open issues (tracked in [Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):**
-  - `dsi_err_worker: status=6` (`FIFO | DLN0_PHY`) fires at `90 Hz` (`TMO=0`, no soft reset — `dsi_err_worker` only resets on `CMD_MDP_FIFO_UNDERFLOW`).
-  - `DLN0_ERR (+0x0b4) = 0x00089888` has bit `12` (`0x1000` = `DLN0_ERR_CONTENTION_LP0`); `FIFO_STATUS = 0x11441010` still has bits `18`/`22` (`0x00440000`, `DLN0/1_HS_FIFO_OVERFLOW`).
+  - Every `DSI0` frame hits **both overflow and underflow** on `VIDEO_MDP_FIFO` (bits `0`/`3`) and both data-lane HS FIFOs (bits `18`/`19`/`22`/`23`), plus `DLN0_ERR_CONTENTION_LP0` (`0x1000`, `~99%`).
   - `BLLP_POWER_STOP` (`0x1000`: `0x9130` or `0x1130`) is required for `W=301` HS TX (`0x8130` and `0x0130` drop to `0/150k`). `CLKOUT=0x0e36` gave identical HS TX (`148,907/150k`) to `0x0918`.
   - Clean solid black/white fill not achieved yet.
+- **Safety & pass-gate rules (updated `2026-12-27`):**
+  - **Stop long `2.8 s` (`250`-frame) HV runs** until `fb0=0` is proven harmless (darkening on all-zero `fb0` means non-frame signals are driving the glass — repeating risks DC damage).
+  - **Strict two-part pass gate on the *same* boot:** a `--live 15 1` that visibly changes the screen, **followed by** zeros that leave it untouched. Only run `250`-frame zeros after the first part passes, and abort at the first darkening.
 
 ---
 
@@ -161,6 +169,7 @@ Under mainline `/dev/fb0` (`XR24`, memory `[B, G, R, X]`):
 | `v16` Boot `20:07` (`2026-12-25`) | `eink_test` v2/v3: `--live 20 1/4`, `--zero 250 1`, `--nop 250 3/0/4`, `--spatial 60/250 1`, `echo 0 > fb0/blank` | 90 Hz `status=6` (`ERR=0x88888` on poll) | **`OK`** | **All 100% clean** (even `--nop 250 4` w/ `0x36` verified in `fb0`, `99.27%` HS TX) — boot-to-boot/sync difference! |
 | `v16` Boot `20:26` (`2026-12-25`) | `--nop 250 4` → `--spatial 250 1` → `--nop 250 4 0x0e0000` → **`--nop 250 4 0x000000`** | 90 Hz `status=6` (`0x11441019`, `ERR=0x89888`) | **`OK`** | Right `~20%` → **100% full screen** (no 3 bands, `STAR` black) → **darker (`0x0e0000`, no OE/LE)** → **darker still (`0x000000`, ALL-ZERO `fb0`!)** |
 | `v16` Boot `20:36` (`2026-12-25`) | `DSI0_CTRL = 0x132` then `0x133` + `--nop 250 4 0x000000` | `0x132` frozen; `0x133` `90 Hz` `status=6` | **`OK`** | **Both 100% clean** (confirms boot-to-boot/state sensitivity across `20:07` clean, `20:26` darkened even at `fb0=0`, `20:36` clean!) |
+| `v16diag` (`2026-12-27`, HV OFF) | Pre-W1C capture in `dsi_error()` across 3 fresh boots ([v16diag_3boot_log.txt](v16diag_3boot_log.txt)) | 90 Hz `status=6` (`status=4` when LP-11) | **`OK`** | **All 3 boots identical (`n=990`):** `fifo_b3=990`, `fifo_b18=990`, `fifo_b22=990`, `fifo_b0=978..982`, `lp0=980..984`, `tmo=clk=ack=phy_oth=0`; raw `fifo` = `11cc1019`/`11dd1018`/`11ee1019` |
 | Reboot to Android | `reboot -f` | N/A | N/A | Screen clears back to 100% normal in `~18 s` |
 
 ---

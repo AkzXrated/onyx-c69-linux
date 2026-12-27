@@ -1,0 +1,180 @@
+diff --git a/drivers/gpu/drm/msm/dsi/dsi_host.c b/drivers/gpu/drm/msm/dsi/dsi_host.c
+index db6da9937..857bb3f66 100644
+--- a/drivers/gpu/drm/msm/dsi/dsi_host.c
++++ b/drivers/gpu/drm/msm/dsi/dsi_host.c
+@@ -810,9 +810,12 @@ static void dsi_ctrl_enable(struct msm_dsi_host *msm_host,
+ 			data |= DSI_VID_CFG0_HSA_POWER_STOP;
+ 		/* Always set low power stop mode for BLLP
+ 		 * to let command engine send packets
++		 * (except when DT disables it for tight blanking / FPGA links)
+ 		 */
+-		data |= DSI_VID_CFG0_EOF_BLLP_POWER_STOP |
+-			DSI_VID_CFG0_BLLP_POWER_STOP;
++		if (!of_property_read_bool(msm_host->pdev->dev.of_node,
++					   "qcom,dsi-no-bllp-power-stop"))
++			data |= DSI_VID_CFG0_EOF_BLLP_POWER_STOP |
++				DSI_VID_CFG0_BLLP_POWER_STOP;
+ 		data |= DSI_VID_CFG0_TRAFFIC_MODE(dsi_get_traffic_mode(flags));
+ 		data |= DSI_VID_CFG0_DST_FORMAT(dsi_get_vid_fmt(mipi_fmt));
+ 		data |= DSI_VID_CFG0_VIRT_CHANNEL(msm_host->channel);
+@@ -820,9 +823,13 @@ static void dsi_ctrl_enable(struct msm_dsi_host *msm_host,
+ 			data |= DSI_VID_CFG0_DATABUS_WIDEN;
+ 		dsi_write(msm_host, REG_DSI_VID_CFG0, data);
+ 
+-		/* Do not swap RGB colors */
+-		data = DSI_VID_CFG1_RGB_SWAP(SWAP_RGB);
+-		dsi_write(msm_host, REG_DSI_VID_CFG1, 0);
++		/* Match DT rgb_swap_grb (e.g. Onyx C69HD MXO4300 FPGA link) */
++		if (of_property_read_bool(msm_host->pdev->dev.of_node,
++					  "qcom,dsi-rgb-swap-grb"))
++			data = DSI_VID_CFG1_RGB_SWAP(SWAP_GRB);
++		else
++			data = DSI_VID_CFG1_RGB_SWAP(SWAP_RGB);
++		dsi_write(msm_host, REG_DSI_VID_CFG1, data);
+ 	} else {
+ 		/* Do not swap RGB colors */
+ 		data = DSI_CMD_CFG0_RGB_SWAP(SWAP_RGB);
+@@ -864,9 +871,18 @@ static void dsi_ctrl_enable(struct msm_dsi_host *msm_host,
+ 		data |= DSI_TRIG_CTRL_BLOCK_DMA_WITHIN_FRAME;
+ 	dsi_write(msm_host, REG_DSI_TRIG_CTRL, data);
+ 
+-	data = DSI_CLKOUT_TIMING_CTRL_T_CLK_POST(phy_shared_timings->clk_post) |
+-		DSI_CLKOUT_TIMING_CTRL_T_CLK_PRE(phy_shared_timings->clk_pre);
+-	dsi_write(msm_host, REG_DSI_CLKOUT_TIMING_CTRL, data);
++	{
++		u32 clk_post = phy_shared_timings->clk_post;
++		u32 clk_pre = phy_shared_timings->clk_pre;
++
++		of_property_read_u32(msm_host->pdev->dev.of_node,
++				     "qcom,dsi-t-clk-post", &clk_post);
++		of_property_read_u32(msm_host->pdev->dev.of_node,
++				     "qcom,dsi-t-clk-pre", &clk_pre);
++		data = DSI_CLKOUT_TIMING_CTRL_T_CLK_POST(clk_post) |
++			DSI_CLKOUT_TIMING_CTRL_T_CLK_PRE(clk_pre);
++		dsi_write(msm_host, REG_DSI_CLKOUT_TIMING_CTRL, data);
++	}
+ 
+ 	if ((cfg_hnd->major == MSM_DSI_VER_MAJOR_6G) &&
+ 	    (cfg_hnd->minor > MSM_DSI_6G_VER_MINOR_V1_0) &&
+@@ -906,6 +922,16 @@ static void dsi_ctrl_enable(struct msm_dsi_host *msm_host,
+ 
+ 	data |= DSI_CTRL_ENABLE;
+ 
++	/* Match stock QCM2290 dsi_ctrl_hw_cmn_set_video_timing (0xd6d5d8..0xd6d608)
++	 * AFTER dsi_sw_reset() so the reset does not wipe them! */
++	if ((flags & MIPI_DSI_MODE_VIDEO) &&
++	    of_property_read_bool(msm_host->pdev->dev.of_node,
++				  "qcom,dsi-stock-vid-timing-regs")) {
++		dsi_write(msm_host, REG_DSI_HS_TIMER_CTRL, 0x0003fd08);
++		dsi_write(msm_host, 0x000a0, 0x00010100);
++		dsi_write(msm_host, 0x001e0, 0x00000001);
++	}
++
+ 	dsi_write(msm_host, REG_DSI_CTRL, data);
+ 
+ 	if (msm_host->cphy_mode)
+@@ -1546,11 +1572,50 @@ static int dsi_cmds2buf_tx(struct msm_dsi_host *msm_host,
+ 	return len;
+ }
+ 
++/* v16diag: pre-W1C capture of raw DSI0 error registers inside dsi_error() */
++#define C69_DIAG_MAX 24
++struct c69_dsi_err_snap {
++	u64 ts_ns;
++	u32 fifo;
++	u32 phy;
++	u32 tmo;
++	u32 clk;
++	u32 stat0;
++	u32 lane;
++	u32 ack;
++};
++
++static struct c69_dsi_err_snap c69_diag_buf[C69_DIAG_MAX];
++static u32 c69_diag_cnt;
++static u32 c69_diag_printed;
++static u32 c69_cnt_b0, c69_cnt_b3, c69_cnt_b18, c69_cnt_b22;
++static u32 c69_cnt_lp0, c69_cnt_other_phy, c69_cnt_tmo, c69_cnt_clk, c69_cnt_ack;
++
+ static void dsi_err_worker(struct work_struct *work)
+ {
+ 	struct msm_dsi_host *msm_host =
+ 		container_of(work, struct msm_dsi_host, err_work);
+ 	u32 status = msm_host->err_work_state;
++	u32 n = READ_ONCE(c69_diag_cnt);
++
++	while (c69_diag_printed < n && c69_diag_printed < C69_DIAG_MAX) {
++		struct c69_dsi_err_snap *s = &c69_diag_buf[c69_diag_printed];
++
++		pr_err("c69diag[%u] t=%llu.%03llums status=%x fifo=%08x phy=%08x tmo=%08x clk=%08x s0=%08x lane=%08x ack=%08x\n",
++		       c69_diag_printed,
++		       div_u64(s->ts_ns, 1000000ULL),
++		       div_u64(s->ts_ns % 1000000ULL, 1000ULL),
++		       status, s->fifo, s->phy, s->tmo, s->clk,
++		       s->stat0, s->lane, s->ack);
++		c69_diag_printed++;
++	}
++
++	if (n && (n % 90 == 0)) {
++		pr_err("c69diag_sum n=%u fifo_b0=%u fifo_b3=%u fifo_b18=%u fifo_b22=%u lp0=%u phy_oth=%u tmo=%u clk=%u ack=%u\n",
++		       n, c69_cnt_b0, c69_cnt_b3, c69_cnt_b18, c69_cnt_b22,
++		       c69_cnt_lp0, c69_cnt_other_phy, c69_cnt_tmo,
++		       c69_cnt_clk, c69_cnt_ack);
++	}
+ 
+ 	pr_err_ratelimited("%s: status=%x\n", __func__, status);
+ 	if (status & DSI_ERR_STATE_MDP_FIFO_UNDERFLOW)
+@@ -1648,9 +1713,53 @@ static void dsi_clk_status(struct msm_dsi_host *msm_host)
+ 
+ static void dsi_error(struct msm_dsi_host *msm_host)
+ {
++	u32 fifo, phy, tmo, clk, stat0, lane, ack, idx;
++
+ 	/* disable dsi error interrupt */
+ 	dsi_intr_ctrl(msm_host, DSI_IRQ_MASK_ERROR, 0);
+ 
++	/* v16diag: snapshot raw error registers BEFORE W1C helpers run */
++	fifo = dsi_read(msm_host, REG_DSI_FIFO_STATUS);
++	phy = dsi_read(msm_host, REG_DSI_DLN0_PHY_ERR);
++	tmo = dsi_read(msm_host, REG_DSI_TIMEOUT_STATUS);
++	clk = dsi_read(msm_host, REG_DSI_CLK_STATUS);
++	stat0 = dsi_read(msm_host, REG_DSI_STATUS0);
++	lane = dsi_read(msm_host, REG_DSI_LANE_STATUS);
++	ack = dsi_read(msm_host, REG_DSI_ACK_ERR_STATUS);
++
++	idx = c69_diag_cnt++;
++	if (idx < C69_DIAG_MAX) {
++		c69_diag_buf[idx].ts_ns = ktime_get_ns();
++		c69_diag_buf[idx].fifo = fifo;
++		c69_diag_buf[idx].phy = phy;
++		c69_diag_buf[idx].tmo = tmo;
++		c69_diag_buf[idx].clk = clk;
++		c69_diag_buf[idx].stat0 = stat0;
++		c69_diag_buf[idx].lane = lane;
++		c69_diag_buf[idx].ack = ack;
++	}
++	if (fifo & BIT(0))
++		c69_cnt_b0++;
++	if (fifo & BIT(3))
++		c69_cnt_b3++;
++	if (fifo & BIT(18))
++		c69_cnt_b18++;
++	if (fifo & BIT(22))
++		c69_cnt_b22++;
++	if (phy & DSI_DLN0_PHY_ERR_DLN0_ERR_CONTENTION_LP0)
++		c69_cnt_lp0++;
++	if (phy & (DSI_DLN0_PHY_ERR_DLN0_ERR_ESC |
++		   DSI_DLN0_PHY_ERR_DLN0_ERR_SYNC_ESC |
++		   DSI_DLN0_PHY_ERR_DLN0_ERR_CONTROL |
++		   DSI_DLN0_PHY_ERR_DLN0_ERR_CONTENTION_LP1))
++		c69_cnt_other_phy++;
++	if (tmo)
++		c69_cnt_tmo++;
++	if (clk & DSI_CLK_STATUS_PLL_UNLOCKED)
++		c69_cnt_clk++;
++	if (ack)
++		c69_cnt_ack++;
++
+ 	dsi_clk_status(msm_host);
+ 	dsi_fifo_status(msm_host);
+ 	dsi_ack_err_status(msm_host);

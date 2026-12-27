@@ -1,0 +1,160 @@
+# v16diag Pre-W1C DSI0 Error Capture — 3 Fresh Boots (HV strictly OFF)
+# Kernel: v6.19.14 + v16 patch + read-only pre-W1C capture in dsi_error()
+# Each boot followed a full reboot through stock Android -> fastboot boot (RAM-only).
+
+=== BOOT 1/3 (HV OFF) ===
+[    0.539450] [drm:dpu_kms_hw_init:1173] dpu hardware revision:0x60050000
+[    0.545958] panel-onyx-c69-stub 5e94000.dsi.0: Onyx C69HD stub DSI panel ready (v16: 301x769 @ 90 Hz, sync_event, HV OFF)
+[    0.580107] panel-onyx-c69-stub 5e94000.dsi.0: MXO4300 prog_en (GPIO 28) input level = 1
+[    0.656060] panel-onyx-c69-stub 5e94000.dsi.0: MXO4300 FPGA powered & released (50 ms wait) before DCS/HS video
+[    0.704900] panel-onyx-c69-stub 5e94000.dsi.0: Sent LP DCS [3a 07] OK
+[    0.720416] [drm:programmable_fetch_get_num_lines:192] low vbp+vfp may lead to perf issues in some cases
+[    0.731914] c69diag[0] t=727.883ms status=6 fifo=11cc1018 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.743141] c69diag[1] t=738.930ms status=6 fifo=11cc1018 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.754165] c69diag[2] t=750.110ms status=6 fifo=11dd1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.765330] c69diag[3] t=761.300ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.776467] c69diag[4] t=772.439ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.787583] c69diag[5] t=783.578ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.798730] c69diag[6] t=794.718ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.809795] c69diag[7] t=805.806ms status=6 fifo=11ee1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.821051] c69diag[8] t=816.851ms status=4 fifo=11dd1018 phy=00088888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0f ack=00000000
+[    0.832342] c69diag[9] t=828.021ms status=6 fifo=11dd1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0f ack=00000000
+[    0.843291] c69diag[10] t=839.283ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.854438] c69diag[11] t=850.245ms status=4 fifo=11dd1018 phy=00088888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0f ack=00000000
+[    0.865528] c69diag[12] t=861.380ms status=6 fifo=11dd1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0f ack=00000000
+[    0.876746] c69diag[13] t=872.524ms status=6 fifo=11dd1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0f ack=00000000
+[    0.887672] c69diag[14] t=883.663ms status=6 fifo=11dd1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0f ack=00000000
+[    0.898970] c69diag[15] t=894.802ms status=6 fifo=11dd1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0f ack=00000000
+[    0.910145] c69diag[16] t=905.940ms status=6 fifo=11dd1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0f ack=00000000
+[    0.921444] c69diag[17] t=917.250ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.932591] c69diag[18] t=928.428ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.943540] c69diag[19] t=939.355ms status=4 fifo=11dd1018 phy=00088888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0f ack=00000000
+[    0.954850] c69diag[20] t=950.663ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.966021] c69diag[21] t=961.802ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.977159] c69diag[22] t=972.941ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.988312] c69diag[23] t=984.082ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    1.723474] c69diag_sum n=90 fifo_b0=84 fifo_b3=90 fifo_b18=90 fifo_b22=90 lp0=86 phy_oth=0 tmo=0 clk=0 ack=0
+[    2.725983] c69diag_sum n=180 fifo_b0=174 fifo_b3=180 fifo_b18=180 fifo_b22=180 lp0=176 phy_oth=0 tmo=0 clk=0 ack=0
+[    3.728494] c69diag_sum n=270 fifo_b0=264 fifo_b3=270 fifo_b18=270 fifo_b22=270 lp0=266 phy_oth=0 tmo=0 clk=0 ack=0
+[    4.731003] c69diag_sum n=360 fifo_b0=354 fifo_b3=360 fifo_b18=360 fifo_b22=360 lp0=356 phy_oth=0 tmo=0 clk=0 ack=0
+[    5.733515] c69diag_sum n=450 fifo_b0=444 fifo_b3=450 fifo_b18=450 fifo_b22=450 lp0=446 phy_oth=0 tmo=0 clk=0 ack=0
+[    6.736026] c69diag_sum n=540 fifo_b0=534 fifo_b3=540 fifo_b18=540 fifo_b22=540 lp0=536 phy_oth=0 tmo=0 clk=0 ack=0
+[    7.738532] c69diag_sum n=630 fifo_b0=623 fifo_b3=630 fifo_b18=630 fifo_b22=630 lp0=625 phy_oth=0 tmo=0 clk=0 ack=0
+[    8.741041] c69diag_sum n=720 fifo_b0=711 fifo_b3=720 fifo_b18=720 fifo_b22=720 lp0=713 phy_oth=0 tmo=0 clk=0 ack=0
+--- fb0/blank ---
+4
+--- after 3s ---
+[    4.731003] c69diag_sum n=360 fifo_b0=354 fifo_b3=360 fifo_b18=360 fifo_b22=360 lp0=356 phy_oth=0 tmo=0 clk=0 ack=0
+[    5.733515] c69diag_sum n=450 fifo_b0=444 fifo_b3=450 fifo_b18=450 fifo_b22=450 lp0=446 phy_oth=0 tmo=0 clk=0 ack=0
+[    6.736026] c69diag_sum n=540 fifo_b0=534 fifo_b3=540 fifo_b18=540 fifo_b22=540 lp0=536 phy_oth=0 tmo=0 clk=0 ack=0
+[    7.738532] c69diag_sum n=630 fifo_b0=623 fifo_b3=630 fifo_b18=630 fifo_b22=630 lp0=625 phy_oth=0 tmo=0 clk=0 ack=0
+[    8.741041] c69diag_sum n=720 fifo_b0=711 fifo_b3=720 fifo_b18=720 fifo_b22=720 lp0=713 phy_oth=0 tmo=0 clk=0 ack=0
+[    9.743554] c69diag_sum n=810 fifo_b0=800 fifo_b3=810 fifo_b18=810 fifo_b22=810 lp0=802 phy_oth=0 tmo=0 clk=0 ack=0
+[   10.746053] c69diag_sum n=900 fifo_b0=890 fifo_b3=900 fifo_b18=900 fifo_b22=900 lp0=892 phy_oth=0 tmo=0 clk=0 ack=0
+[   11.748370] c69diag_sum n=990 fifo_b0=978 fifo_b3=990 fifo_b18=990 fifo_b22=990 lp0=980 phy_oth=0 tmo=0 clk=0 ack=0
+__END_BOOT__
+
+=== BOOT 2/3 (HV OFF) ===
+[    0.560307] [drm:dpu_kms_hw_init:1173] dpu hardware revision:0x60050000
+[    0.564804] panel-onyx-c69-stub 5e94000.dsi.0: Onyx C69HD stub DSI panel ready (v16: 301x769 @ 90 Hz, sync_event, HV OFF)
+[    0.600186] panel-onyx-c69-stub 5e94000.dsi.0: MXO4300 prog_en (GPIO 28) input level = 1
+[    0.676406] panel-onyx-c69-stub 5e94000.dsi.0: MXO4300 FPGA powered & released (50 ms wait) before DCS/HS video
+[    0.728741] panel-onyx-c69-stub 5e94000.dsi.0: Sent LP DCS [3a 07] OK
+[    0.748527] [drm:programmable_fetch_get_num_lines:192] low vbp+vfp may lead to perf issues in some cases
+[    0.760236] c69diag[0] t=756.075ms status=6 fifo=11cc1018 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.771053] c69diag[1] t=767.096ms status=4 fifo=11dd1018 phy=00088888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0f ack=00000000
+[    0.782484] c69diag[2] t=778.353ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.793616] c69diag[3] t=789.493ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.804759] c69diag[4] t=800.630ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.815912] c69diag[5] t=811.769ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.826839] c69diag[6] t=822.910ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.837926] c69diag[7] t=833.999ms status=6 fifo=11dd1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.849230] c69diag[8] t=845.157ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.860242] c69diag[9] t=856.262ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.871300] c69diag[10] t=867.364ms status=6 fifo=11dd1018 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0f ack=00000000
+[    0.882676] c69diag[11] t=878.587ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.893745] c69diag[12] t=889.582ms status=4 fifo=11dd1018 phy=00088888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0f ack=00000000
+[    0.904843] c69diag[13] t=900.717ms status=6 fifo=11dd1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0f ack=00000000
+[    0.915791] c69diag[14] t=911.856ms status=6 fifo=11dd1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0f ack=00000000
+[    0.927192] c69diag[15] t=922.991ms status=6 fifo=11dd1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0f ack=00000000
+[    0.938251] c69diag[16] t=934.311ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.949382] c69diag[17] t=945.442ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.960318] c69diag[18] t=956.406ms status=4 fifo=11dd1018 phy=00088888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0f ack=00000000
+[    0.971647] c69diag[19] t=967.717ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.982784] c69diag[20] t=978.854ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.993865] c69diag[21] t=989.945ms status=6 fifo=11ee1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    1.005066] c69diag[22] t=1001.132ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    1.016225] c69diag[23] t=1012.291ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    1.751386] c69diag_sum n=90 fifo_b0=84 fifo_b3=90 fifo_b18=90 fifo_b22=90 lp0=86 phy_oth=0 tmo=0 clk=0 ack=0
+[    2.753893] c69diag_sum n=180 fifo_b0=174 fifo_b3=180 fifo_b18=180 fifo_b22=180 lp0=176 phy_oth=0 tmo=0 clk=0 ack=0
+[    3.756403] c69diag_sum n=270 fifo_b0=264 fifo_b3=270 fifo_b18=270 fifo_b22=270 lp0=266 phy_oth=0 tmo=0 clk=0 ack=0
+[    4.758946] c69diag_sum n=360 fifo_b0=354 fifo_b3=360 fifo_b18=360 fifo_b22=360 lp0=356 phy_oth=0 tmo=0 clk=0 ack=0
+[    5.761422] c69diag_sum n=450 fifo_b0=444 fifo_b3=450 fifo_b18=450 fifo_b22=450 lp0=446 phy_oth=0 tmo=0 clk=0 ack=0
+[    6.763933] c69diag_sum n=540 fifo_b0=534 fifo_b3=540 fifo_b18=540 fifo_b22=540 lp0=536 phy_oth=0 tmo=0 clk=0 ack=0
+[    7.766647] c69diag_sum n=630 fifo_b0=623 fifo_b3=630 fifo_b18=630 fifo_b22=630 lp0=625 phy_oth=0 tmo=0 clk=0 ack=0
+[    8.769151] c69diag_sum n=720 fifo_b0=713 fifo_b3=720 fifo_b18=720 fifo_b22=720 lp0=715 phy_oth=0 tmo=0 clk=0 ack=0
+--- fb0/blank ---
+4
+--- after 3s ---
+[    4.758946] c69diag_sum n=360 fifo_b0=354 fifo_b3=360 fifo_b18=360 fifo_b22=360 lp0=356 phy_oth=0 tmo=0 clk=0 ack=0
+[    5.761422] c69diag_sum n=450 fifo_b0=444 fifo_b3=450 fifo_b18=450 fifo_b22=450 lp0=446 phy_oth=0 tmo=0 clk=0 ack=0
+[    6.763933] c69diag_sum n=540 fifo_b0=534 fifo_b3=540 fifo_b18=540 fifo_b22=540 lp0=536 phy_oth=0 tmo=0 clk=0 ack=0
+[    7.766647] c69diag_sum n=630 fifo_b0=623 fifo_b3=630 fifo_b18=630 fifo_b22=630 lp0=625 phy_oth=0 tmo=0 clk=0 ack=0
+[    8.769151] c69diag_sum n=720 fifo_b0=713 fifo_b3=720 fifo_b18=720 fifo_b22=720 lp0=715 phy_oth=0 tmo=0 clk=0 ack=0
+[    9.771669] c69diag_sum n=810 fifo_b0=802 fifo_b3=810 fifo_b18=810 fifo_b22=810 lp0=804 phy_oth=0 tmo=0 clk=0 ack=0
+[   10.773972] c69diag_sum n=900 fifo_b0=892 fifo_b3=900 fifo_b18=900 fifo_b22=900 lp0=894 phy_oth=0 tmo=0 clk=0 ack=0
+[   11.776689] c69diag_sum n=990 fifo_b0=982 fifo_b3=990 fifo_b18=990 fifo_b22=990 lp0=984 phy_oth=0 tmo=0 clk=0 ack=0
+__END_BOOT__
+
+=== BOOT 3/3 (HV OFF) ===
+[    0.595025] [drm:dpu_kms_hw_init:1173] dpu hardware revision:0x60050000
+[    0.601497] panel-onyx-c69-stub 5e94000.dsi.0: Onyx C69HD stub DSI panel ready (v16: 301x769 @ 90 Hz, sync_event, HV OFF)
+[    0.635982] panel-onyx-c69-stub 5e94000.dsi.0: MXO4300 prog_en (GPIO 28) input level = 1
+[    0.711871] panel-onyx-c69-stub 5e94000.dsi.0: MXO4300 FPGA powered & released (50 ms wait) before DCS/HS video
+[    0.760317] panel-onyx-c69-stub 5e94000.dsi.0: Sent LP DCS [3a 07] OK
+[    0.776203] [drm:programmable_fetch_get_num_lines:192] low vbp+vfp may lead to perf issues in some cases
+[    0.787712] c69diag[0] t=783.839ms status=6 fifo=11cc1018 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.798879] c69diag[1] t=794.991ms status=6 fifo=11cc1018 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.810017] c69diag[2] t=805.973ms status=4 fifo=11dd1018 phy=00088888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0f ack=00000000
+[    0.821169] c69diag[3] t=817.294ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.832433] c69diag[4] t=828.279ms status=4 fifo=11dd1018 phy=00088888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0f ack=00000000
+[    0.843667] c69diag[5] t=839.603ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.854652] c69diag[6] t=850.586ms status=4 fifo=11dd1018 phy=00088888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0f ack=00000000
+[    0.865978] c69diag[7] t=861.911ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.876761] c69diag[8] t=872.913ms status=4 fifo=11dd1018 phy=00088888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0f ack=00000000
+[    0.888097] c69diag[9] t=884.094ms status=6 fifo=11dd1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0f ack=00000000
+[    0.899432] c69diag[10] t=895.370ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.910220] c69diag[11] t=906.354ms status=4 fifo=11dd1018 phy=00088888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0f ack=00000000
+[    0.921373] c69diag[12] t=917.509ms status=6 fifo=11dd1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0f ack=00000000
+[    0.932518] c69diag[13] t=928.663ms status=6 fifo=11dd1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0f ack=00000000
+[    0.943675] c69diag[14] t=939.815ms status=6 fifo=11dd1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0f ack=00000000
+[    0.954826] c69diag[15] t=950.968ms status=6 fifo=11dd1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0f ack=00000000
+[    0.966207] c69diag[16] t=962.326ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.977374] c69diag[17] t=973.493ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.988532] c69diag[18] t=984.523ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    0.999430] c69diag[19] t=995.575ms status=6 fifo=11dd1018 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0f ack=00000000
+[    1.010915] c69diag[20] t=1006.897ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    1.022076] c69diag[21] t=1018.050ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    1.033131] c69diag[22] t=1029.153ms status=6 fifo=11dd1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    1.044422] c69diag[23] t=1040.358ms status=6 fifo=11cc1019 phy=00089888 tmo=00000000 clk=008047c3 s0=00000008 lane=00001f0c ack=00000000
+[    1.780512] c69diag_sum n=90 fifo_b0=82 fifo_b3=90 fifo_b18=90 fifo_b22=90 lp0=85 phy_oth=0 tmo=0 clk=0 ack=0
+[    2.784275] c69diag_sum n=180 fifo_b0=171 fifo_b3=180 fifo_b18=180 fifo_b22=180 lp0=174 phy_oth=0 tmo=0 clk=0 ack=0
+[    3.788041] c69diag_sum n=270 fifo_b0=260 fifo_b3=270 fifo_b18=270 fifo_b22=270 lp0=263 phy_oth=0 tmo=0 clk=0 ack=0
+[    4.791803] c69diag_sum n=360 fifo_b0=350 fifo_b3=360 fifo_b18=360 fifo_b22=360 lp0=353 phy_oth=0 tmo=0 clk=0 ack=0
+[    5.795362] c69diag_sum n=450 fifo_b0=440 fifo_b3=450 fifo_b18=450 fifo_b22=450 lp0=443 phy_oth=0 tmo=0 clk=0 ack=0
+[    6.799332] c69diag_sum n=540 fifo_b0=529 fifo_b3=540 fifo_b18=540 fifo_b22=540 lp0=532 phy_oth=0 tmo=0 clk=0 ack=0
+[    7.803095] c69diag_sum n=630 fifo_b0=619 fifo_b3=630 fifo_b18=630 fifo_b22=630 lp0=622 phy_oth=0 tmo=0 clk=0 ack=0
+[    8.806856] c69diag_sum n=720 fifo_b0=709 fifo_b3=720 fifo_b18=720 fifo_b22=720 lp0=712 phy_oth=0 tmo=0 clk=0 ack=0
+--- fb0/blank ---
+4
+--- after 3s ---
+[    4.791803] c69diag_sum n=360 fifo_b0=350 fifo_b3=360 fifo_b18=360 fifo_b22=360 lp0=353 phy_oth=0 tmo=0 clk=0 ack=0
+[    5.795362] c69diag_sum n=450 fifo_b0=440 fifo_b3=450 fifo_b18=450 fifo_b22=450 lp0=443 phy_oth=0 tmo=0 clk=0 ack=0
+[    6.799332] c69diag_sum n=540 fifo_b0=529 fifo_b3=540 fifo_b18=540 fifo_b22=540 lp0=532 phy_oth=0 tmo=0 clk=0 ack=0
+[    7.803095] c69diag_sum n=630 fifo_b0=619 fifo_b3=630 fifo_b18=630 fifo_b22=630 lp0=622 phy_oth=0 tmo=0 clk=0 ack=0
+[    8.806856] c69diag_sum n=720 fifo_b0=709 fifo_b3=720 fifo_b18=720 fifo_b22=720 lp0=712 phy_oth=0 tmo=0 clk=0 ack=0
+[    9.810623] c69diag_sum n=810 fifo_b0=799 fifo_b3=810 fifo_b18=810 fifo_b22=810 lp0=802 phy_oth=0 tmo=0 clk=0 ack=0
+[   10.814385] c69diag_sum n=900 fifo_b0=889 fifo_b3=900 fifo_b18=900 fifo_b22=900 lp0=892 phy_oth=0 tmo=0 clk=0 ack=0
+[   11.818151] c69diag_sum n=990 fifo_b0=979 fifo_b3=990 fifo_b18=990 fifo_b22=990 lp0=982 phy_oth=0 tmo=0 clk=0 ack=0
+__END_BOOT__
+
