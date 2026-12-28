@@ -43,7 +43,7 @@
 	};
 
 	chosen {
-		bootargs = "console=tty0 loglevel=7 ignore_loglevel rdinit=/init panic=10";
+		bootargs = "console=tty0 loglevel=7 ignore_loglevel rdinit=/init root=PARTLABEL=userdata panic=10";
 	};
 
 	gpio-keys {
