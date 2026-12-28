@@ -85,10 +85,7 @@ static void cleanup_all(void) {
     blank_set("4");
 }
 
-static inline uint32_t abgr_word(uint32_t v) {
-    uint32_t b0 = v & 0xff, b1 = (v >> 8) & 0xff, b2 = (v >> 16) & 0xff;
-    return 0xff000000U | (b2 << 16) | (b0 << 8) | b1;
-}
+static inline uint32_t abgr_word(uint32_t v) { return (v & 0x00FFFFFFU) | 0xFF000000U; }
 
 static int create_dumb(int fd, uint32_t w, uint32_t h, struct dumb_buf *b) {
     struct drm_mode_create_dumb cd = { .width = w, .height = h, .bpp = 32 };
