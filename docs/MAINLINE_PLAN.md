@@ -2,13 +2,13 @@
 
 ## Why Mainline on `C69_M_STAR`
 
-The Onyx Boox `C69_M_STAR` runs on Qualcomm `QCS2290` / Scuba IoT (`qcm2290` / `agatti` in mainline Linux since 6.4+). Running mainline **`v6.19.14`** on this hardware provides:
+The Onyx Boox `C69_M_STAR` runs on Qualcomm `QCS2290` / Scuba IoT (`qcm2290` / `agatti` in mainline Linux since 6.4+). Running mainline **`v7.3.11` LTS** (upgraded from `v6.19.14`, tagged `v28-6.19.14`) on this hardware provides:
 
 - Modern **64-bit `aarch64`** userspace with ARMv8 hardware crypto (`aes`, `pmull`, `sha1`, `sha2`, `crc32`; 64 MB `sha256sum` measured at **0.64 s real / 0.12 s user**).
 - Current kernel features (full cgroups v2, modern `systemd` / OpenRC support, up-to-date networking and security fixes).
 - Upstream **`ath10k_snoc`** Wi-Fi (`qcom,wcn3990-wifi`) using `wlanmdsp.mbn` + `bdwlan.*` from `modem_a` via `remoteproc_mpss` + `rmtfs` + `tqftpserv`.
 - Active upstream `agatti.dtsi` / `pm4125.dtsi` platform support (with `pm2250` power/input/RTC/watchdog; charging control still needs investigation).
-- A realistic open-source E-Ink path via `msm` DSI (`301×769 @ 90 Hz`) + `mxo4300` FPGA + a minimal custom `tps65185` regulator driver or userspace `/dev/i2c-0` controller (since `drivers/regulator/tps65185.c` is **not** in mainline `v6.19.14`).
+- A realistic open-source E-Ink path via `msm` DSI (`301×769 @ 86 Hz`, `v=20/2/20`) + `mxo4300` FPGA + our crash-safe kernel `tps6518x` guard (`/dev/tps6518x`; upstream `drivers/regulator/tps65185.c` in `7.3.11` still lacks `revId 0x66` check, `V3P3`-first `UPSEQ`/`DWNSEQ` sequencing, `5 s` timeout, and crash/`SIGKILL`/shutdown shutoff).
 
 ## Two-Track Roadmap
 

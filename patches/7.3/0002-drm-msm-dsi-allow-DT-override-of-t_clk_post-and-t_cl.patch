@@ -1,0 +1,39 @@
+From 0be2f60da3a8176f1bd2275a394d62e99e7bd180 Mon Sep 17 00:00:00 2001
+From: AkzXrated <8993615+AkzXrated@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 15:05:06 +0530
+Subject: [PATCH 2/7] drm/msm/dsi: allow DT override of t_clk_post and
+ t_clk_pre
+
+---
+ drivers/gpu/drm/msm/dsi/dsi_host.c | 15 ++++++++++++---
+ 1 file changed, 12 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/gpu/drm/msm/dsi/dsi_host.c b/drivers/gpu/drm/msm/dsi/dsi_host.c
+index 9d8e69b2f..f33eee6e5 100644
+--- a/drivers/gpu/drm/msm/dsi/dsi_host.c
++++ b/drivers/gpu/drm/msm/dsi/dsi_host.c
+@@ -894,9 +894,18 @@ static void dsi_ctrl_enable(struct msm_dsi_host *msm_host,
+ 		data |= DSI_TRIG_CTRL_BLOCK_DMA_WITHIN_FRAME;
+ 	dsi_write(msm_host, REG_DSI_TRIG_CTRL, data);
+ 
+-	data = DSI_CLKOUT_TIMING_CTRL_T_CLK_POST(phy_shared_timings->clk_post) |
+-		DSI_CLKOUT_TIMING_CTRL_T_CLK_PRE(phy_shared_timings->clk_pre);
+-	dsi_write(msm_host, REG_DSI_CLKOUT_TIMING_CTRL, data);
++	{
++		u32 clk_post = phy_shared_timings->clk_post;
++		u32 clk_pre = phy_shared_timings->clk_pre;
++
++		of_property_read_u32(msm_host->pdev->dev.of_node,
++				     "qcom,dsi-t-clk-post", &clk_post);
++		of_property_read_u32(msm_host->pdev->dev.of_node,
++				     "qcom,dsi-t-clk-pre", &clk_pre);
++		data = DSI_CLKOUT_TIMING_CTRL_T_CLK_POST(clk_post) |
++			DSI_CLKOUT_TIMING_CTRL_T_CLK_PRE(clk_pre);
++		dsi_write(msm_host, REG_DSI_CLKOUT_TIMING_CTRL, data);
++	}
+ 
+ 	if ((cfg_hnd->major == MSM_DSI_VER_MAJOR_6G) &&
+ 	    (cfg_hnd->minor > MSM_DSI_6G_VER_MINOR_V1_0) &&
+-- 
+2.56.1
+
