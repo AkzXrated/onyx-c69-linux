@@ -318,6 +318,12 @@
     - Read-only `qbootctl` matched `fastboot getvar all` (`_a`: Active=1, Successful=0, Bootable=1; `_b`: Active=0, Successful=0, Bootable=1).
     - Ran **`qbootctl -m a`** (`RC=0`, no `-i` needed, never touched `-s`) → confirmed in `fastboot getvar all`: **`current-slot:a`, `slot-successful:a:yes`, `slot-retry-count:a:5`, `slot-unbootable:a:no`**, with slot B completely unchanged (`0 / no / no`).
 
+  - **Kernel `TPS6518x` HV shutoff guard (`v27` → `v28`, flashed to `boot_a`) & live-stats dashboard:**
+    - Added [patches/onyx-c69-tps6518x.c](../patches/onyx-c69-tps6518x.c) + [patches/misc-kconfig-makefile.patch](../patches/misc-kconfig-makefile.patch) + `tps6518x: e-ink-pmic@68` under `&i2c1` (`wakeup=46`, `pwrgood=47`, `vcom-ctrl=48`, `v3p3=99`, `vdd1v8-supply = <&pm4125_l18>;`).
+    - Caught on `v27` that reading/writing `I2C0 0x68` while `fb0/blank=4` (`l18=disabled`) returned `-110`; added refcounted `tps_bus_hold()`/`tps_bus_release()` in `v28` so `l18` still sleeps (`disabled`, `users=0`) when idle while every `/dev/tps6518x` op succeeds with **zero `-110` errors**.
+    - Verified live on `v28`: `blank=4` read (`rev=0x66 vcom=0xa4 reg01=0x00 pg=0`), `kill -9` mid-HV-ON → `active=0 reg01=0x00 pg=0`, `5 s` hard max-on timeout → `HV max-on timeout (5000 ms) — forcing shutoff` (`timeouts=1`), and exclusive single-opener `-EBUSY`.
+    - Built [scripts/eink_dashboard.c](../scripts/eink_dashboard.c) using `/dev/tps6518x` exclusively (zero direct `I2C`/`GPIO` HV access): live Alpine version, kernel, uptime, RAM, eMMC root, slot-A status, 5 GHz IP/bitrate/dBm/PS, battery bar (`3.50–4.20 V`, `3.95 V` hold tick), PMIC mode, `chg_temp`/`die_temp`, and UTC timestamp.
+    - Installed to `/usr/local/bin/eink_dashboard`, enabled auto-run on boot after NTP sync + `crond` every 5 minutes, flashed `out/c69-mainline-shim-v28.img` to **`boot_a`** (`0.706 s`), ran `qbootctl -m a`, and confirmed in `fastboot getvar all`: **`current-slot:a, slot-successful:a:yes, slot-retry-count:a:6`**, slot B untouched (`0 / no / no`).
+
 ## Next Session Resume Checklist
-1. **Kernel `TPS6518x` HV shutoff driver (safety gate for daily E-Ink updates):** Small kernel driver owning `I2C0 0x68` + GPIOs `46/47/48/99`: force HV off at probe, power-seq via misc device, shut off on `release()` (covers `SIGKILL`), `5 s` `delayed_work` max-on limit, and shut off on reboot/poweroff/suspend. Verify with `kill -9` mid-update and timer expiry.
-2. **Optional polish:** boot status/dashboard card on E-Ink, 16-level WBF greyscale, `focaltech@08` touch DT, `onyx_hall` (`GPIO 34`), `CONFIG_ZRAM`, copy `backup/` to a second drive.
+1. **Optional polish:** 16-level WBF greyscale, `focaltech@08` touch DT, `onyx_hall` (`GPIO 34`), `CONFIG_ZRAM`, `qpnp-qg-lite` SoC coulomb counter, and copying `backup/` to a second drive.

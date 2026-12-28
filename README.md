@@ -6,14 +6,16 @@ Standalone **mainline Linux `v6.19.14`** + **Alpine Linux `3.25.1` `aarch64`** r
 > - No proprietary firmware blobs, partition dumps, serial numbers, MAC addresses, or Wi-Fi credentials are stored in this repository.
 > - **Never switch the active A/B slot to `boot_b`:** on this device `slot-retry-count:b:0` and `slot-successful:b:no` (untested `_b` firmware). Always keep slot A active.
 > - **Preserve critical partitions:** never modify `xbl_*`, `abl_*`, `tz_*`, `rpm_*`, `persist`, `onyxconfig`, `modem_a`, or `dtbo_a/b`. Keep `super` intact if you ever want to restore stock Android (`fastboot flash boot_a backup/boot_a.img`).
-> - **E-Ink high-voltage warning:** `TPS6518x` HV control is currently driven from userspace (`eink_test` / `eink_ui_demo`). Always keep `gpio47 == 1 && reg0x0f == 0xfa` checks and unconditional HV-OFF shutdown until the kernel `TPS6518x` shutoff driver lands.
+> - **E-Ink high-voltage safety:** HV sequencing is enforced by the kernel **`TPS6518x` HV guard driver** ([patches/onyx-c69-tps6518x.c](patches/onyx-c69-tps6518x.c), `/dev/tps6518x`): forced off at probe, exclusive single-opener, unconditional shutoff on `release()`/`SIGKILL`, `5 s` `delayed_work` max-on limit, suspend, and reboot/poweroff.
 
-## Current Status — Standalone Mainline Linux (`v26`)
+## Current Status — Standalone Mainline Linux (`v28`)
 
 | Subsystem | Status | Notes |
 | --- | --- | --- |
-| **Standalone Boot (`boot_a` + `PARTLABEL=userdata`)** | **Verified live** | Cold-boots straight into **Alpine `3.25.1` `aarch64`** (`38.4 MiB` used / `8.0 GiB` free, `noatime,commit=60`, `tmpfs` `/tmp` + `/var/log`) in **~10–14 s** |
-| **A/B Slot Safety (`qbootctl -m a`)** | **Verified live** | `current-slot:a`, **`slot-successful:a:yes`**, `slot-retry-count:a:5`; slot B untouched (`0 / no / no`) |
+| **Standalone Boot (`boot_a` + `PARTLABEL=userdata`)** | **Verified live** | Cold-boots straight into **Alpine `3.25.1` `aarch64`** (`38.4 MiB` used / `8.0 GiB` free, `noatime,commit=60`, `tmpfs` `/tmp` + `/var/log`) in **~10 s** |
+| **A/B Slot Safety (`qbootctl -m a`)** | **Verified live** | `current-slot:a`, **`slot-successful:a:yes`**, `slot-retry-count:a:6`; slot B untouched (`0 / no / no`) |
+| **Kernel `TPS6518x` HV Shutoff Guard (`v28`)** | **Verified live** | [patches/onyx-c69-tps6518x.c](patches/onyx-c69-tps6518x.c) (`/dev/tps6518x`) owns `I2C0 0x68` + GPIOs `46/47/48/99` + `vdd1v8` refcount; verified `kill -9`, `5 s` timeout, `EBUSY`, and `blank=4` reads with **zero `-110` errors** |
+| **Live-Stats E-Ink Dashboard (`v28`)** | **Verified live** | [scripts/eink_dashboard.c](scripts/eink_dashboard.c) uses `/dev/tps6518x` exclusively; auto-renders live Alpine/Wi-Fi/IP/slot/battery/temps on boot + every 5 min via `crond`, then sleeps back to `0 mW` (`l18`/`l5` disabled) |
 | **E-Ink Display (`DRM`/`DSI0` + `MXO4300` + `ED060XH7`)** | **Verified live** | `758×1024` vblank double-buffered `ABGR8888`, `v=20/2/20 @ 21413 kHz`, `CLKOUT=0x0e36`, post-enable `DSI0` resync, crisp 1-bit DU UI card, checkerboards & zero-flash partial updates ([scripts/eink_ui_demo.c](scripts/eink_ui_demo.c)) |
 | **Display & FPGA Idle Sleep (`v23`)** | **Verified live** | `unprepare()` powers down `MXO4300` (`GPIO 82/39/37/98=0`) + disables `pm4125_l18`, `pm4125_l5`, and `dsi0vco_clk`; cold wake → render → re-sleep verified |
 | **Wi-Fi (`ath10k_snoc` / `WCN3990`)** | **Verified live** | Auto-connect on 5 GHz (`5745 MHz`, `80 MHz`, `433.3 Mbit/s` PHY, **`239.8 Mbit/s` RX / `318.6 Mbit/s` TX** TCP, `1.07 ms` ping `PS off`), signed `regulatory.db`, RO factory MAC, `power_save on`, `rmtfs -r -P` + `tqftpserv` |
@@ -43,8 +45,7 @@ QCS2290 DPU/DSI0 (video-mode 301x769, v=20/2/20 @ 21.4 MHz, ABGR8888 + SWAP_GRB)
 
 ## Still Open / Next Up
 
-- **Safety gate:** minimal kernel **`TPS6518x` HV shutoff driver** owning `I2C0 0x68` + GPIOs `46/47/48/99` (force off at probe, `release()` covers `SIGKILL`, `5 s` `delayed_work` max-on limit, reboot/poweroff/suspend shutoff).
-- **E-Ink dashboard & optional features:** live system/dashboard card, 16-level WBF greyscale, `focaltech@08` touch DT, `onyx_hall` (`GPIO 34`), `CONFIG_ZRAM`, `qpnp-qg-lite` SoC coulomb counter.
+- **Optional features:** 16-level WBF greyscale, `focaltech@08` touch DT, `onyx_hall` (`GPIO 34`), `CONFIG_ZRAM`, `qpnp-qg-lite` SoC coulomb counter, and copying `backup/` to a second drive.
 - **Hardware revision reports ([Issue #5](https://github.com/AkzXrated/onyx-c69-linux/issues/5)):** testing on other `C69` batches (eMMC vendor/capacity, `VCOM`, touch/FPGA IDs, `dtbo` differences).
 
 ## Documentation

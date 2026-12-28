@@ -133,6 +133,16 @@
 	clock-frequency = <400000>;
 	status = "okay";
 	/* Live on bus: mxo4300@40 (Lattice MachXO3-4300 FPGA), tps6518x@68 (TI TPS65185 rev 0x66) */
+
+	tps6518x: e-ink-pmic@68 {
+		compatible = "onyx,c69-tps6518x";
+		reg = <0x68>;
+		wakeup-gpios = <&tlmm 46 GPIO_ACTIVE_HIGH>;
+		pwrgood-gpios = <&tlmm 47 GPIO_ACTIVE_HIGH>;
+		vcom-ctrl-gpios = <&tlmm 48 GPIO_ACTIVE_HIGH>;
+		v3p3-gpios = <&tlmm 99 GPIO_ACTIVE_HIGH>;
+		vdd1v8-supply = <&pm4125_l18>;
+	};
 };
 
 &i2c2 {
