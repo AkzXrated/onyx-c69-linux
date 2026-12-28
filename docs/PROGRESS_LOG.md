@@ -312,8 +312,12 @@
     - Pre-flash checks passed: `PARTLABEL=misc` (`/dev/mmcblk0p42`) first 2 KB = **`0` non-zero bytes** (no `boot-recovery`), `panic=10` live, `backup/boot_a.img` SHA-256 verified, fastboot button combo verified live.
     - Slot flags: BEFORE `current-slot:a, retry-count:a:6, successful:a:yes` → AFTER `fastboot flash boot_a`: **`retry-count:a:7, successful:a:no`** (`boot_b` untouched at `retry-count:b:0, successful:b:no`).
     - **`fastboot reboot` cold-booted straight into Alpine `3.25.1` on internal `HS400` eMMC in 14 seconds** (no `fastboot boot`, no manual steps!): `wlan0` 5 GHz (`390.0 Mbit/s`, `power_save on`), persistent `dropbear` SSH key, `rmtfs -r -P`, `tqftpserv`, `chronyd`, `charge_hold.sh`, `watchdog0`, and `l18`/`l5`/`MXO4300` asleep (`disabled`).
+  - **Slot A marked successful (`qbootctl-0.2.2-r1`):**
+    - Confirmed retry countdown was real (`7 → 6 → 5` across unmarked boots).
+    - Backed up both primary & backup GPT headers (`32 KiB` each, `EFI PART` valid) locally to `backup/`.
+    - Read-only `qbootctl` matched `fastboot getvar all` (`_a`: Active=1, Successful=0, Bootable=1; `_b`: Active=0, Successful=0, Bootable=1).
+    - Ran **`qbootctl -m a`** (`RC=0`, no `-i` needed, never touched `-s`) → confirmed in `fastboot getvar all`: **`current-slot:a`, `slot-successful:a:yes`, `slot-retry-count:a:5`, `slot-unbootable:a:no`**, with slot B completely unchanged (`0 / no / no`).
 
 ## Next Session Resume Checklist
-1. **Mark slot A successful (`qbootctl`):** Read-only check (`qbootctl` vs `fastboot getvar all`), back up GPT headers, run `qbootctl -m a`, and verify `slot-successful:a:yes` in fastboot (so `slot-retry-count:a` never counts down to 0).
-2. **Kernel `TPS6518x` HV shutoff driver (safety gate for daily E-Ink updates):** Small kernel driver owning `I2C0 0x68` + GPIOs `46/47/48/99`: force HV off at probe, power-seq via misc device, shut off on `release()` (covers `SIGKILL`), `5 s` `delayed_work` max-on limit, and shut off on reboot/poweroff/suspend. Verify with `kill -9` mid-update and timer expiry.
-3. **Optional polish:** boot status/dashboard card on E-Ink, 16-level WBF greyscale, `focaltech@08` touch DT, `onyx_hall` (`GPIO 34`), `CONFIG_ZRAM`, copy `backup/` to a second drive.
+1. **Kernel `TPS6518x` HV shutoff driver (safety gate for daily E-Ink updates):** Small kernel driver owning `I2C0 0x68` + GPIOs `46/47/48/99`: force HV off at probe, power-seq via misc device, shut off on `release()` (covers `SIGKILL`), `5 s` `delayed_work` max-on limit, and shut off on reboot/poweroff/suspend. Verify with `kill -9` mid-update and timer expiry.
+2. **Optional polish:** boot status/dashboard card on E-Ink, 16-level WBF greyscale, `focaltech@08` touch DT, `onyx_hall` (`GPIO 34`), `CONFIG_ZRAM`, copy `backup/` to a second drive.
