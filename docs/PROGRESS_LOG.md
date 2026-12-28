@@ -308,9 +308,12 @@
   - **Built & RAM-booted `v26` (`out/c69-mainline-shim-v26.img`, `21M`, `boot_a` untouched!):** added `root=PARTLABEL=userdata` `switch_root` (with safe fallback to RAM shell/SSH if missing) in [scripts/initramfs_init.sh](../scripts/initramfs_init.sh). Fixed OpenRC `need net` skipping `dropbear` and `chronyd` by launching both directly in `/etc/local.d/10-c69-hw.start`.
   - **Verified live on `v26`:** autonomous boot straight into Alpine `3.25.1`, persistent key-only SSH on both `usb0` and 5 GHz `wlan0` (`390 Mbit/s`, `power_save on`), NTP clock synced, `watchdog0` fed, `charge_hold.sh` active, `l18`/`l5` disabled!
 
-## Next Session Resume Checklist (Before Flashing `boot_a`!)
-1. **Copy `backup/` to a second drive** (external disk/cloud) — `boot_a.img` SHA-256 already verified matching `backup/sha256sums.txt`.
-2. **Close remaining 2 daily-use safety items while RAM-booting `v26` for a few days:**
-   - **HV shutoff safety:** wrap `TPS6518x` HV control in a minimal kernel driver or watchdog so a crashed renderer can never leave HV rails energized.
-   - **Low-battery test & slot-A `qbootctl`:** test the `3.50 V` shutdown path and check `slot-retry-count:a` after flashing `boot_a` later (add `qbootctl` or mark slot A successful so `abl_a` doesn't mark it unbootable).
-3. **Final cutover (only after items 1–2):** `fastboot flash boot_a out/c69-mainline-shim-v26.img` (keep `super`, `modem_a`, `onyxconfig`, `persist`, `dtbo_a/b`, and all `xbl_*`/`abl_*`/`tz_*`/`rpm_*` untouched for instant rollback via `fastboot flash boot_a backup/boot_a.img`).
+  - **🎉 Standalone `boot_a` flash & cold boot verified live (`out/c69-mainline-shim-v26.img`, `0.701 s` flash):**
+    - Pre-flash checks passed: `PARTLABEL=misc` (`/dev/mmcblk0p42`) first 2 KB = **`0` non-zero bytes** (no `boot-recovery`), `panic=10` live, `backup/boot_a.img` SHA-256 verified, fastboot button combo verified live.
+    - Slot flags: BEFORE `current-slot:a, retry-count:a:6, successful:a:yes` → AFTER `fastboot flash boot_a`: **`retry-count:a:7, successful:a:no`** (`boot_b` untouched at `retry-count:b:0, successful:b:no`).
+    - **`fastboot reboot` cold-booted straight into Alpine `3.25.1` on internal `HS400` eMMC in 14 seconds** (no `fastboot boot`, no manual steps!): `wlan0` 5 GHz (`390.0 Mbit/s`, `power_save on`), persistent `dropbear` SSH key, `rmtfs -r -P`, `tqftpserv`, `chronyd`, `charge_hold.sh`, `watchdog0`, and `l18`/`l5`/`MXO4300` asleep (`disabled`).
+
+## Next Session Resume Checklist
+1. **Mark slot A successful (`qbootctl`):** Read-only check (`qbootctl` vs `fastboot getvar all`), back up GPT headers, run `qbootctl -m a`, and verify `slot-successful:a:yes` in fastboot (so `slot-retry-count:a` never counts down to 0).
+2. **Kernel `TPS6518x` HV shutoff driver (safety gate for daily E-Ink updates):** Small kernel driver owning `I2C0 0x68` + GPIOs `46/47/48/99`: force HV off at probe, power-seq via misc device, shut off on `release()` (covers `SIGKILL`), `5 s` `delayed_work` max-on limit, and shut off on reboot/poweroff/suspend. Verify with `kill -9` mid-update and timer expiry.
+3. **Optional polish:** boot status/dashboard card on E-Ink, 16-level WBF greyscale, `focaltech@08` touch DT, `onyx_hall` (`GPIO 34`), `CONFIG_ZRAM`, copy `backup/` to a second drive.

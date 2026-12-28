@@ -51,7 +51,7 @@ Because mainline Linux already has:
 | **eMMC `HS400` (all 77 parts, `ext4`/`vfat`), `cpufreq_hw` (`0.3–2.016 GHz`), 4 buttons, `rtc0`, `watchdog0`** | **Verified live** |
 | Mainline I2C probe: `focaltech@08`, `TPS6518x@68` (`0x66`), `MXO4300@40` (`0x43402b41`) | **Verified live** |
 | **Mainline Wi-Fi (`ath10k_snoc`, 5 GHz `318.6/239.8 Mbit/s` TCP, factory MAC, `power_save`) & key-only `dropbear` SSH (`v23`)** | **Verified live (`port 23` closed)** |
-| **Persistent Alpine Linux `3.25.1` `aarch64` on `PARTLABEL=userdata` (`v26`, RAM-booted `boot_a` untouched)** | **Verified live (OpenRC, Wi-Fi, SSH, NTP, `watchdog0`, `charge_hold`)** |
+| **🎉 Standalone Mainline Linux `6.19.14` + Alpine `3.25.1` `aarch64` (`boot_a` + `PARTLABEL=userdata`)** | **Verified live (14 s cold boot to 5 GHz Wi-Fi SSH)** |
 | **Mainline `pm2250` ADC5 telemetry & `SMBLite` charge-hold (`v20`, `0x1046` bit 0)** | **Verified live** |
 | **Mainline SoC cleanup (`v25`: `sync_state=1`, no `INT_MAX` ICC, `pon` `reboot bootloader`, no `clk/pd_ignore_unused`)** | **Verified live** |
 | **🎉 E-Ink `758×1024` vblank DRM UI card, crisp text, checkerboards & 1-bit partial updates (`v18`)** | **Verified live** |
