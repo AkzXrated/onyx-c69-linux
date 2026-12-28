@@ -34,19 +34,20 @@ The Onyx Boox `C69_M_STAR` runs on Qualcomm `QCS2290` / Scuba IoT (`qcm2290` / `
 6. **Display (Track 2 integration) — Verified live (`v18`, 3/3 fresh boots!)**
    - **Done:** `CONFIG_DRM_MSM=y` (`v=20/2/20 @ 21413 kHz`, `FIFO=0x11001010`, `0` ongoing errors), `qcom,dsi-rgb-swap-grb`, `qcom,dsi-stock-vid-timing-regs`, `qcom,dsi-t-clk-post/pre` (`0x0e`/`0x36`), kernel post-enable `LP-11 → DSI_SOFT_RESET → HS` resync (`v18` **3/3 fresh boots** passed solid black→white + clean `--zero 15`), `TPS6518x V3P3_EN`, and tearing-free double-buffered `ABGR8888` vblank page flips (`scripts/eink_drm_flip.c`, `4 px/word` in `byte[0]`, shift `6,4,2,0`).
    - **Remaining ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):** 1-bit DU partial updates, multi-frame WBF greyscale engine, idle video pause / safe HV power-down, and a minimal kernel `tps65185` driver (or watchdog-safe daemon).
-7. **Target userspace: Internal eMMC (`mmcblk0`) — Planned (after Wi-Fi, power safety & display)**
-   - Keep **RAM-only `fastboot boot` testing mandatory** until Wi-Fi, power safety, and display are verified.
-   - Install **Alpine `aarch64`** / **Nura (formerly postmarketOS)** directly onto internal eMMC (`mmcblk0`, repurposing Android OS space such as `userdata` / `super` once validated) for fast `HS400` latency and clean single-OS operation.
-   - **Mandatory preserve list:** keep **`modem_a`**, **`onyxconfig`**, **`persist`**, **`dtbo_a/b`**, and all **`xbl_*` / `abl_*` / `tz_*` / `rpm_*`** bootloader partitions untouched.
-   - External MicroSD (`sdhci@4784000` / `mmc1`) remains available as optional secondary storage (e.g., backups/logs), not the primary rootfs target.
+7. **Target userspace: Internal eMMC (`PARTLABEL=userdata`, keeping slot A active!) — Planned**
+   - **Never switch active slot to `boot_b`:** on Qualcomm A/B devices, switching the active slot switches **all** `_b` firmware partitions (`xbl_b`, `abl_b`, `tz_b`, `rpm_b`, `dtbo_b`, `modem_b`), which is untested on this unit.
+   - Install **Alpine `aarch64`** onto **`PARTLABEL=userdata`** (`8.35 GiB`, never hardcoded partition numbers) and test via **`fastboot boot` (RAM kernel, `boot_a` untouched)** for several days while closing daily-use safety gaps (HV shutoff watchdog/driver, low-battery shutdown + exit-safe `charge_hold.sh`, and `qbootctl` / slot A retry check).
+   - Only after RAM-boot soak testing passes, flash the Linux boot image to **`boot_a`**. Keep **`super`**, **`modem_a`**, **`onyxconfig`**, **`persist`**, **`dtbo_a/b`**, and all **`xbl_*` / `abl_*` / `tz_*` / `rpm_*`** untouched — rolling back to Android is simply `fastboot flash boot_a backup/boot_a.img` (and letting Android wipe `userdata`).
+   - External MicroSD (`sdhci@4784000` / `mmc1`) remains optional secondary storage only.
 
 ### Track 2 — E-Ink Display Reverse Engineering (Parallel, Offline)
 - `ebc_set_timing_buf_16bits_v1` / `v2` (`D[15:0]` + control bits `17..22`), `onyx_get_waveform_one_frame_segment_16bit` (`0x557c80..0x557e88` byte packing), `tps6518x` `V3P3_EN` sequence, `rgb_swap_grb`, and `mxo_power_ctrl` (`0x55e6d8`) are recovered in [docs/EINK_RE.md](EINK_RE.md) and [docs/DISPLAY_STATUS.md](DISPLAY_STATUS.md).
 - Remaining: verify clean solid fills on `v16` (`mode 1` vs `mode 4`), diagnose `status=6`, and check `/onyxconfig/waveform/waveform.wbf` vs. the built-in `ES133TT3` fallback string across other `C69` batches.
 
 ## Safety Rules
-- Always verify every image in RAM with `fastboot boot` before ever writing to `boot_b` or internal eMMC.
-- **Never** modify `xbl_*`, `abl_*`, `tz_*`, `rpm_*`, `persist`, `onyxconfig`, `modem_a`, or `dtbo_a/b`.
+- Always verify every image in RAM with `fastboot boot` before writing to `boot_a`.
+- **Never** switch the active A/B slot to `boot_b` (untested `_b` firmware partitions).
+- **Never** modify `super` (until permanently retiring Android), `xbl_*`, `abl_*`, `tz_*`, `rpm_*`, `persist`, `onyxconfig`, `modem_a`, or `dtbo_a/b`.
 - **High-voltage panel warning:** Never energize `TPS6518x` HV rails without a verified power-down sequence — stuck HV rails or DC bias can permanently damage the `ED060XH7` panel.
 - Keep stock backups and checksums safe off-device (never commit them to git).
 - Keep the battery adequately charged (wall charger recommended for long fastboot/debug sessions).
