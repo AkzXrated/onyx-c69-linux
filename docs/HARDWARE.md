@@ -108,12 +108,12 @@ All details below were verified directly on live hardware (Android 11 ADB + RAM-
 
 | Partition | Size | Notes |
 | --- | --- | --- |
-| `boot_a` / `boot_b` | 96 MiB (`0x6000000`) | Identical on stock (`boot_b` free for Linux) |
+| `boot_a` / `boot_b` | 96 MiB (`0x6000000`) | Identical on stock. **`boot_a` now runs mainline Linux `v6.19.14` (`slot-successful:a:yes`). Never switch active slot to `boot_b`** (`slot-retry-count:b:0`, untested `_b` firmware). |
 | `recovery_a` / `recovery_b` | 96 MiB (`0x6000000`) | Use `fastboot boot` in RAM during dev |
 | `dtbo_a` / `dtbo_b` | 24 MiB (`0x1800000`) | **Keep intact** — Onyx panel/FPGA/PMIC overlay checked by `abl` |
 | `vbmeta_a` / `vbmeta_b` | 64 KiB (`0x10000`) | AVB 1.0 |
 | `super` | 4 GiB (`0x100000000`) | Dynamic: `system_a`, `system_ext_a`, `vendor_a`, `product_a` |
-| `userdata` | ~8.35 GiB (`0x2167DBE00`) | `f2fs` (candidate space for internal-eMMC Linux rootfs once validated) |
+| `userdata` | ~8.35 GiB (`0x2167DBE00`) | `ext4` (`onyx-root`, `PARTLABEL=userdata`) — hosts **Alpine Linux `3.25.1` `aarch64`** |
 | `persist` | 32 MiB (`0x2000000`) | **Keep intact / never write** — calibration data |
 | `onyxconfig` | 24 MiB (`0x1800000`) | **Keep intact** — ext4 holding `com.android.vcom` (`164`), `mac_address`, `eac_config` |
 | `modem_a` / `modem_b` | 180 MiB (`0xB400000`) | **Keep intact** — FAT containing `adsp.*`, `modem.*`, `venus.*`, `wlanmdsp.mbn`, `bdwlan.*` |

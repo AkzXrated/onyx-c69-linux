@@ -1,82 +1,61 @@
-# Onyx Boox C69HD (`C69_M_STAR`) Linux & E-Ink Reverse Engineering
+# Onyx Boox C69HD (`C69_M_STAR`) — Mainline Linux & E-Ink
 
-Mainline Linux (`qcs2290` / `agatti`) porting, **Nura (formerly postmarketOS)** / Alpine `aarch64` bring-up, and E-Ink display reverse-engineering notes for the **Onyx Boox C69HD / Star Education** (`C69_M_STAR`, Qualcomm QCS2290 / Scuba IoT).
+Standalone **mainline Linux `v6.19.14`** + **Alpine Linux `3.25.1` `aarch64`** running on internal `HS400` eMMC (`boot_a` + `PARTLABEL=userdata`) for the **Onyx Boox C69HD / Star Education** (`C69_M_STAR`, Qualcomm QCS2290 / `agatti` + `pm2250`).
 
-> **Early WIP & Safety Notice:** This repository is an early work-in-progress. All mainline kernel experiments are currently tested strictly in RAM via `fastboot boot` — **do not flash untested images to eMMC**.
-> - No proprietary firmware blobs, stock partition dumps, device serial numbers, or MAC addresses are stored in this repository.
-> - **Bootloader safety:** Never modify `xbl_*`, `abl_*`, `tz_*`, `rpm_*`, or `persist`. Even when installing Linux onto internal eMMC later, keep `modem_a`, `onyxconfig`, `persist`, and `dtbo_a/b` intact.
-> - **E-Ink high-voltage safety:** Do **not** energize the `TPS6518x` high-voltage rails (`ENABLE`, `vcom_ctrl`, `v3p3`) without a verified power-down sequence. Stuck HV rails or sustained DC bias can permanently damage the `ED060XH7` panel.
-> - **Debug shell warning:** `scripts/usb_shd.c` is an **unauthenticated USB-only bring-up debug shell** (`172.16.42.1:23`) and must **not** be used on networked or daily-driver builds.
+> **Safety Notice:**
+> - No proprietary firmware blobs, partition dumps, serial numbers, MAC addresses, or Wi-Fi credentials are stored in this repository.
+> - **Never switch the active A/B slot to `boot_b`:** on this device `slot-retry-count:b:0` and `slot-successful:b:no` (untested `_b` firmware). Always keep slot A active.
+> - **Preserve critical partitions:** never modify `xbl_*`, `abl_*`, `tz_*`, `rpm_*`, `persist`, `onyxconfig`, `modem_a`, or `dtbo_a/b`. Keep `super` intact if you ever want to restore stock Android (`fastboot flash boot_a backup/boot_a.img`).
+> - **E-Ink high-voltage warning:** `TPS6518x` HV control is currently driven from userspace (`eink_test` / `eink_ui_demo`). Always keep `gpio47 == 1 && reg0x0f == 0xfa` checks and unconditional HV-OFF shutdown until the kernel `TPS6518x` shutoff driver lands.
 
-## Key Finding: The Real E-Ink Signal Chain
+## Current Status — Standalone Mainline Linux (`v26`)
+
+| Subsystem | Status | Notes |
+| --- | --- | --- |
+| **Standalone Boot (`boot_a` + `PARTLABEL=userdata`)** | **Verified live** | Cold-boots straight into **Alpine `3.25.1` `aarch64`** (`38.4 MiB` used / `8.0 GiB` free, `noatime,commit=60`, `tmpfs` `/tmp` + `/var/log`) in **~10–14 s** |
+| **A/B Slot Safety (`qbootctl -m a`)** | **Verified live** | `current-slot:a`, **`slot-successful:a:yes`**, `slot-retry-count:a:5`; slot B untouched (`0 / no / no`) |
+| **E-Ink Display (`DRM`/`DSI0` + `MXO4300` + `ED060XH7`)** | **Verified live** | `758×1024` vblank double-buffered `ABGR8888`, `v=20/2/20 @ 21413 kHz`, `CLKOUT=0x0e36`, post-enable `DSI0` resync, crisp 1-bit DU UI card, checkerboards & zero-flash partial updates ([scripts/eink_ui_demo.c](scripts/eink_ui_demo.c)) |
+| **Display & FPGA Idle Sleep (`v23`)** | **Verified live** | `unprepare()` powers down `MXO4300` (`GPIO 82/39/37/98=0`) + disables `pm4125_l18`, `pm4125_l5`, and `dsi0vco_clk`; cold wake → render → re-sleep verified |
+| **Wi-Fi (`ath10k_snoc` / `WCN3990`)** | **Verified live** | Auto-connect on 5 GHz (`5745 MHz`, `80 MHz`, `433.3 Mbit/s` PHY, **`239.8 Mbit/s` RX / `318.6 Mbit/s` TX** TCP, `1.07 ms` ping `PS off`), signed `regulatory.db`, RO factory MAC, `power_save on`, `rmtfs -r -P` + `tqftpserv` |
+| **SSH & Time** | **Verified live** | Key-only **`dropbear` SSH** (persistent ED25519 host key; legacy unauthenticated `usb_shd.c` removed), `chronyd` NTP synced to `rtc0` |
+| **Power & Charge-Hold (`pm2250`)** | **Verified live** | `pm4125_adc` (`qcom,spmi-adc5` @ `0x3100`) + [patches/onyx-c69-smblite-chg.c](patches/onyx-c69-smblite-chg.c) (`0x1046` bit 0 keeping `USBIN` active) + hardened [scripts/charge_hold.sh](scripts/charge_hold.sh) (`3.95 V` / `3.75 V`, `377.5 °C` offline sentinel fix, `3.50 V` clean `poweroff`, exit trap) |
+| **SoC Idle, Bus Scaling & Watchdog (`v24`/`v25`)** | **Verified live** | Unused `gpu`/`gpucc`/`adreno_smmu`/`camss`/`venus` disabled → **all 8 `state_synced=1`**, **no `INT_MAX` ICC pins**, `clk_ignore_unused`/`pd_ignore_unused` dropped, **`99.5%` `cpu-sleep-0` residency**, `/dev/watchdog0` fed (`-t 5 -T 30`), `panic=10` |
+| **Direct `mainline → fastboot`** | **Verified live** | `pon@800` (`qcom,pm8998-pon`, `mode-bootloader=<0x2>`) + [scripts/rb_bl.c](scripts/rb_bl.c) drops straight into `fastboot` in ~12 s |
+| **11.7 h Overnight Soak (`v25`)** | **Verified live** | `42,096 s` uptime, 0 errors, `68 MiB` used; wall-power idle **`chg_temp=49.4 °C`**, **`die_temp=34.3 °C`** (`32.9–35.1 °C` SoC); unplugged **`-19 mV` over 3.5 h** (`die_temp=33.2–33.8 °C`) |
+
+## The Real E-Ink Signal Chain
 
 Unlike older Qualcomm E-readers with a built-in EPDC block, the `C69_M_STAR` uses a **Lattice MachXO3-4300 FPGA** as a DSI-to-parallel E-Ink transceiver:
 
 ```text
-QCS2290 SDE/DSI (video-mode 301x769 @ 90 Hz, 16-bit packed timing buffer)
+QCS2290 DPU/DSI0 (video-mode 301x769, v=20/2/20 @ 21.4 MHz, ABGR8888 + SWAP_GRB)
    └──► Lattice MachXO3-4300 FPGA (mxo4300 @ I2C0 0x40, chipid 0x43402b41)
-           └──► ED060XH7 6.0" E-Ink Carta (1024x758, 212 PPI)
+           └──► ED060XH7 6.0" E-Ink Carta (758x1024, byte[0] 4 px/word, MSB->LSB 6,4,2,0)
                    ▲
-        TI TPS6518x PMIC (revId=0x66 @ I2C0 0x68)
+        TI TPS6518x PMIC (revId=0x66 @ I2C0 0x68, VCOM=-1.64 V)
 ```
 
-Because mainline Linux already has:
-- `qcm2290` / `agatti` SoC support (clocks, pinctrl, SPMI, USB, SDHCI, `pm2250`)
-- `drivers/gpu/drm/msm` DRM / DSI output (and standard `/dev/i2c-0` + `/dev/gpiochip1` control for `TPS6518x` while no in-tree `tps65185` regulator driver exists in `v6.19.14`)
+## Recovery & Rollback
 
-…driving the E-Ink screen on **mainline Linux** is theoretically feasible once we recover the `mxo4300` wake/power sequence, the `301x769` 16-bit signal packing, and a userspace/kernel WBF waveform engine.
+- **Software fastboot:** run `/usr/local/bin/rb_bl` (calls `SYS_reboot(RESTART2, "bootloader")`).
+- **Hardware fastboot combo (verified live):** from powered off, hold **Center (`resin`)**, press **Power** until it wakes (~3 s), release **Power**, and **keep holding Center for ≥ 12 s** (avoiding the 5–9.9 s EDL `05c6:9008` window; screen stays on splash).
+- **Restore stock Android:** `fastboot flash boot_a backup/boot_a.img` (Android will prompt to wipe `userdata` because it holds Alpine `ext4`).
+
+## Still Open / Next Up
+
+- **Safety gate:** minimal kernel **`TPS6518x` HV shutoff driver** owning `I2C0 0x68` + GPIOs `46/47/48/99` (force off at probe, `release()` covers `SIGKILL`, `5 s` `delayed_work` max-on limit, reboot/poweroff/suspend shutoff).
+- **E-Ink dashboard & optional features:** live system/dashboard card, 16-level WBF greyscale, `focaltech@08` touch DT, `onyx_hall` (`GPIO 34`), `CONFIG_ZRAM`, `qpnp-qg-lite` SoC coulomb counter.
+- **Hardware revision reports ([Issue #5](https://github.com/AkzXrated/onyx-c69-linux/issues/5)):** testing on other `C69` batches (eMMC vendor/capacity, `VCOM`, touch/FPGA IDs, `dtbo` differences).
 
 ## Documentation
 
 | Document | Contents |
 | --- | --- |
 | [docs/HARDWARE.md](docs/HARDWARE.md) | Live-verified SoC, memory, eMMC, Wi-Fi, battery/PMIC, I2C, GPIO & partition layout |
-| [docs/EINK_RE.md](docs/EINK_RE.md) | Complete E-Ink reverse-engineering notes (`mxo4300`, `TPS6518x`, `ED060XH7`, DRM `Plane 68`, WBF header) |
-| [docs/DISPLAY_STATUS.md](docs/DISPLAY_STATUS.md) | Detailed `v6`–`v17diag` E-Ink bring-up status, solid-fill milestone, test matrix, and next steps ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)) |
-| [docs/MAINLINE_PLAN.md](docs/MAINLINE_PLAN.md) | Mainline `qcs2290` / `agatti` porting roadmap (RAM bring-up → internal eMMC Linux) & E-Ink RE track |
-| [docs/PROGRESS_LOG.md](docs/PROGRESS_LOG.md) | Chronological lab journal and verified milestones |
-
-## Status
-
-| Milestone | Status |
-| --- | --- |
-| Bootloader unlocked (`unlocked:yes`, `secure:no`, A/B slots) | Verified |
-| Hardware Fastboot combo (hold Center ≥ 10 s after power-on; screen stays on splash) | **Verified live** |
-| TWRP 11 RAM-boot (`fastboot boot`, root ADB) | Verified |
-| Full stock partition, DT, firmware & `kallsyms` backup (local only) | Complete |
-| E-Ink hardware chain (`mxo4300` + `TPS6518x` + `ED060XH7`) mapped | Complete |
-| Built-in WBF waveform (`320_R118_AFE001_ES133TT3P1_TC`) extracted locally | Complete |
-| Mainline `qcs2290-onyx-c69.dts` draft & ARM64 DTB-override shim | **Complete** |
-| **Mainline Linux `v6.19.14` live boot (`0525:a4a2`, root shell `usb_shd`)** | **Verified live** |
-| **eMMC `HS400` (all 77 parts, `ext4`/`vfat`), `cpufreq_hw` (`0.3–2.016 GHz`), 4 buttons, `rtc0`, `watchdog0`** | **Verified live** |
-| Mainline I2C probe: `focaltech@08`, `TPS6518x@68` (`0x66`), `MXO4300@40` (`0x43402b41`) | **Verified live** |
-| **Mainline Wi-Fi (`ath10k_snoc`, 5 GHz `318.6/239.8 Mbit/s` TCP, factory MAC, `power_save`) & key-only `dropbear` SSH (`v23`)** | **Verified live (`port 23` closed)** |
-| **🎉 Standalone Mainline Linux `6.19.14` + Alpine `3.25.1` `aarch64` (`boot_a` + `PARTLABEL=userdata`)** | **Verified live (14 s cold boot to 5 GHz Wi-Fi SSH)** |
-| **Mainline `pm2250` ADC5 telemetry & `SMBLite` charge-hold (`v20`, `0x1046` bit 0)** | **Verified live** |
-| **Mainline SoC cleanup (`v25`: `sync_state=1`, no `INT_MAX` ICC, `pon` `reboot bootloader`, no `clk/pd_ignore_unused`)** | **Verified live** |
-| **🎉 E-Ink `758×1024` vblank DRM UI card, crisp text, checkerboards & 1-bit partial updates (`v18`)** | **Verified live** |
-| WBF greyscale engine, idle video pause & crash-safe HV daemon/driver ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)) | Next |
-
-## What Is Tested vs. Still Open
-
-**Tested live (RAM-only via `fastboot boot` on `v6.19.14`):**
-- Bootloader fastboot combo (`Center` hold ≥ 10 s), TWRP 11 RAM boot, and full local stock backup.
-- `dtb_shim.S` + `qcs2290-onyx-c69.dtb` boot to USB-C `g_ether` (`0525:a4a2`, `172.16.42.1`).
-- `cpufreq_hw` (`0.3–2.016 GHz` with `CONFIG_QCOM_LMH=y`), eMMC `HS400` (`mmcblk0`), MicroSD controller probe (`mmc1`), buttons, `rtc0`, `watchdog0`, and thermal zones.
-- Low-voltage I2C probes: `focaltech@08`, `TPS6518x@68` (`revId=0x66`, `VCOM1=0xa4`), `MXO4300@40` (`0x43402b41`).
-- `ath10k_snoc` Wi-Fi bring-up (`remoteproc0` + `rmtfs -r` + `tqftpserv` → `wlan0` UP).
-- Mainline DRM/DSI (`CONFIG_DRM_MSM=y`, `DPU rev 0x60050000`, `v18` `301×769`, `vfp=20, vbp=20, vpw=2 @ 21413 kHz`, `CLKOUT=0x0e36`, post-enable `LP-11 → DSI_SOFT_RESET → HS` resync in kernel, `FIFO=0x11001010`, `95.6–95.7%` HS TX, `0` ongoing errors, `DCS [3a 07] OK`, `TPS6518x V3P3_EN`).
-- **3/3 fresh boots passed (`v18`)** with zero manual pokes: `--live 15` solid black→white + `--zero 15` untouched white!
-- **Double-buffered DRM `ABGR8888` vblank page flips ([scripts/eink_drm_flip.c](scripts/eink_drm_flip.c)) & 1-bit DU UI/partial-update demo ([scripts/eink_ui_demo.c](scripts/eink_ui_demo.c))** — zero tearing, **sub-byte shift order `6, 4, 2, 0` proven**, **razor-sharp inverted header, crisp text, `1px/2px/4px/8px` checkerboards, and spotless zero-flash partial updates (`00/05 → 05/05`)**!
-
-**Still open (how to help):**
-- **Wi-Fi (verified live on `v22`):** `regulatory.db*`, runtime factory MAC from read-only `onyxconfig/mac_address`, `wpa_supplicant v2.12.2`, DHCP (`udhcpc`), `iw` (`power_save on`), 5 GHz **80 MHz VHT-MCS 9 (`390 Mbit/s`)**, and key-only `dropbear` SSH over Wi-Fi (`usb_shd.c` removed, port 23 closed). Auto-connect config packaging for persistent eMMC rootfs is next.
-- **E-Ink polish ([Issue #6](https://github.com/AkzXrated/onyx-c69-linux/issues/6)):** multi-frame WBF greyscale engine, idle video pause / safe HV power-down (`500 ms`), and wrapping `TPS6518x` safely into a minimal kernel driver or daemon.
-- **Power & charging safety:** `pm4125_adc` (`qcom,spmi-adc5` @ `0x3100`) and minimal `onyx-c69-smblite-chg` (`0x1046` bit 0 charge-hold keeping `USBIN` active) are live on `v20`; [scripts/charge_hold.sh](scripts/charge_hold.sh) adds hysteresis (`3.95 V` / `3.75 V`) + thermal cutoff. Fuel-gauge SoC / long-term soak testing still open.
-- **Internal eMMC rootfs:** Designing a clean Alpine `aarch64` / Nura (formerly postmarketOS) layout on `mmcblk0` while preserving bootloader, radio, and calibration partitions.
-- **Hardware revision reports:** Testing on other `C69` batches (eMMC vendor/capacity, `VCOM`, touch/FPGA IDs, `dtbo` differences).
-
-PRs, disassembly notes, and hardware-revision reports are welcome — please never attach firmware blobs, partition dumps, serial numbers, or MAC addresses.
+| [docs/EINK_RE.md](docs/EINK_RE.md) | Complete E-Ink reverse-engineering notes (`mxo4300`, `TPS6518x`, `ED060XH7`, WBF header) |
+| [docs/DISPLAY_STATUS.md](docs/DISPLAY_STATUS.md) | Historical `v6`–`v18` E-Ink bring-up journal, timing sweep & geometry verification |
+| [docs/MAINLINE_PLAN.md](docs/MAINLINE_PLAN.md) | Porting roadmap, `boot_a` + `PARTLABEL=userdata` safety rules |
+| [docs/PROGRESS_LOG.md](docs/PROGRESS_LOG.md) | Chronological lab journal (`2026-12-19` → standalone Alpine `v26`) |
 
 ## Credits & References
 
