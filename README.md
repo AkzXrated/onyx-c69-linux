@@ -22,7 +22,7 @@ Standalone **mainline Linux `v7.3.11` LTS** (`c69-7.3`; prior `v28` `v6.19.14` t
 | **Wi-Fi (`ath10k_snoc` / `WCN3990`)** | **Verified live** | 5 GHz (`5745 MHz`, `390.0 Mbit/s` PHY, `-46 dBm`), signed `regulatory.db`, RO factory MAC match, `power_save on`, `rmtfs -r -P` + `tqftpserv` |
 | **SSH, Time & Watchdog** | **Verified live** | Key-only **`dropbear` SSH** (persistent ED25519 host key), `chronyd` NTP synced, `/dev/watchdog0` fed (`-t 5 -T 30`), `panic=10` |
 | **Power & Charge-Hold (`pm2250`)** | **Verified live** | `pm4125_adc` (`qcom,spmi-adc5` @ `0x3100`) + [patches/onyx-c69-smblite-chg.c](patches/onyx-c69-smblite-chg.c) (`0x1046` bit 0 keeping `USBIN` active) + [scripts/charge_hold.sh](scripts/charge_hold.sh) (`3.95 V` / `3.75 V`, `377.5 °C` offline sentinel fix, `3.50 V` clean `poweroff`, exit trap) |
-| **SoC Idle & Stats** | **Verified live** | Unused `gpu`/`gpucc`/`adreno_smmu`/`camss`/`venus` disabled, `CONFIG_QCOM_STATS=y` live; `99.94%` `cpu-sleep-0` on `v28` (`6 h` idle, ~`6.3 mV/hr` unplugged w/ 5-min refreshes); `gcc_usb30_prim` (`g_ether`) & `cluster_pd` next to tune |
+| **SoC Idle & Stats** | **Verified live** | `cluster_pd` `S0` (**`98.6%`**), `APSS` XO (**`97.0%`**), `MPSS` XO (**`99.1%`**), `gcc_usb30_prim=off-0` (Wi-Fi-first USB sleep + `usb_on` helper), `die_temp=34.1 °C` (`-2.1 °C` vs `v28`), `11.5 h` / `142`-refresh overnight soak passed (`qcom_rpm_master_stats` + `CONFIG_QCOM_STATS=y`) |
 | **Direct `mainline → fastboot`** | **Verified live** | `pon@800` (`qcom,pm8998-pon`, `mode-bootloader=<0x2>`) + [scripts/rb_bl.c](scripts/rb_bl.c) drops straight into `fastboot` in ~12–16 s |
 
 ## The Real E-Ink Signal Chain
@@ -45,7 +45,6 @@ QCS2290 DPU/DSI0 (video-mode 301x769, v=20/2/20 @ 21.4 MHz, ABGR8888 + SWAP_GRB)
 
 ## Still Open / Next Up
 
-- **Deep idle & overnight soak (`7.3.11`):** multi-hour unplugged battery soak, USB runtime-suspend (modular/on-demand `g_ether` so `gcc_usb30_prim` sleeps), testing `cluster_pd` / `vlow` / `vmin`, and read-only `rpm_master_stats` DT slices.
 - **Display polish:** test removing `qcom,dsi-t-clk-post/pre`, stock video timing writes, and delayed DSI0 resync one at a time on `7.3.11`; E-Ink service with local factory WBF (`/lib/firmware`, never committed) and `758×1024` compositor bridge.
 - **Optional features:** `focaltech@08` touch DT (`GPIO 41`), `onyx_hall` (`GPIO 34`), KOReader / terminal / app drawer, suspend-to-RAM, `CONFIG_ZRAM`, `qpnp-qg-lite` SoC coulomb counter, and copying `backup/` to a second drive.
 - **Hardware revision reports ([Issue #5](https://github.com/AkzXrated/onyx-c69-linux/issues/5)):** testing on other `C69` batches (eMMC vendor/capacity, `VCOM`, touch/FPGA IDs, `dtbo` differences).
@@ -58,7 +57,7 @@ QCS2290 DPU/DSI0 (video-mode 301x769, v=20/2/20 @ 21.4 MHz, ABGR8888 + SWAP_GRB)
 | [docs/EINK_RE.md](docs/EINK_RE.md) | Complete E-Ink reverse-engineering notes (`mxo4300`, `TPS6518x`, `ED060XH7`, WBF header) |
 | [docs/DISPLAY_STATUS.md](docs/DISPLAY_STATUS.md) | Historical `v6`–`v18` E-Ink bring-up journal, timing sweep & geometry verification |
 | [docs/MAINLINE_PLAN.md](docs/MAINLINE_PLAN.md) | Porting roadmap, `boot_a` + `PARTLABEL=userdata` safety rules |
-| [docs/PROGRESS_LOG.md](docs/PROGRESS_LOG.md) | Chronological lab journal (`2026-12-19` → standalone Alpine `v26`) |
+| [docs/PROGRESS_LOG.md](docs/PROGRESS_LOG.md) | Chronological lab journal (`2026-12-19` → standalone Linux `v7.3.11` LTS) |
 
 ## Credits & References
 

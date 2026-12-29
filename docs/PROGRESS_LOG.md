@@ -346,8 +346,23 @@
     - Added [scripts/update_kernel_73.sh](../scripts/update_kernel_73.sh) (queries `kernel.org/releases.json`, rebases `c69-7.3`, builds RAM-test image, never flashes; `--check` verified live).
     - **Pending tag:** tag **`v7.3.11-base`** after the overnight unplugged `7.3.11` battery soak passes.
 
+- **2026-12-29 — `cluster_pd` + `rpm_master_stats` + Wi-Fi-first USB sleep (`0008`, `11 h 33 m` overnight soak passed!):**
+  - **Live USB finding:** unbinding `4e00000.usb` (`g_ether`) **and** setting `4ef8800.usb/power/control=auto` immediately collapses `gcc_usb30_prim` to `off-0` and gates `gcc_usb30_prim_master_clk` (`133.3 MHz`) and `mock_utmi_clk` (`19.2 MHz`) to `0`.
+  - **Patch `0008` (`a0cdcfb16`):** restored `cluster_pd` + `cpu_pd0..3` `power-domains` from `agatti.dtsi` and added read-only `rpm_master_stats` slices (`0x45f0150`, stride `0x1000` inside `&rpm_msg_ram`).
+  - **11 h 33 m unplugged overnight RAM soak (`41,580 s`, `7.3.11-idle-test`):**
+    - Zero crashes, zero timeouts, load `0.00`, `79 MiB` used / `1,586 MiB` avail, **`142`** clean E-Ink dashboard refreshes (`l18`/`l5` `disabled`, `active=0 pg=0 timeouts=0`, `337` transient `status=6` lines ≈ `2.4`/wake, 0 ongoing).
+    - **`cpu0` `cpu-sleep-0`:** `41,531.4 s` (**`99.88%`**).
+    - **`cluster_pd` `S0`:** **`41,005.5 s` (`98.62%`, `192,412` entries)**.
+    - **`APSS` XO shutdown:** **`40,349.6 s` (`97.04%`, `167,304` entries)**.
+    - **`MPSS` XO shutdown:** **`41,223.7 s` (`99.14%`, `13,003` entries)**.
+    - **`4ef8800.usb` / `gcc_usb30_prim`:** **`suspended` / `off-0`**.
+    - **Temperatures:** `die_temp=34.1 °C` (**`-2.1 °C`** vs `v28`'s `36.2 °C`), SoC zones **`33.2–34.1 °C`** (**`-2.2 °C`**).
+    - **Battery:** `3.689 V` in morning (`vbat_sns=3.684 V`, `vph=3.679 V`; note exact unplugged `T=0` wasn't captured, `3.765 V` was ~25 min before unplugging, rough estimate ~`6.6 mV/hr` near the steeper Li-Po knee).
+    - **`qcom_stats/{vlow,vmin}`:** still `Count: 0` (`Client Votes: 0x82838283` active; `APSS` & `MPSS` already achieve `97–99%` XO shutdown).
+  - **Safe Wi-Fi-first USB sleep:** installed `/usr/local/bin/usb_sleep` and `/usr/local/bin/usb_on` on persistent rootfs; updated `/etc/local.d/10-c69-hw.start` to run `usb_sleep` **only after `wlan0` gets an IPv4 lease** (keeping `g_ether` as fallback if Wi-Fi fails).
+  - **Flashed to `boot_a` & tagged `v7.3.11-base`:** flashed `out/c69-mainline-shim-7.3.11-idle-test.img` to **`boot_a` only**, cold-boot verified, marked `qbootctl -m a`.
+
 ## Next Session Resume Checklist
-1. **Overnight `7.3.11` soak & tag:** check unplugged battery drop, temps, `cpuidle`, and logs; if clean, tag **`v7.3.11-base`**.
-2. **Deep idle tuning (RAM tests first):** modular/on-demand `g_ether` so `gcc_usb30_prim` sleeps unplugged; test restoring `cluster_pd` (`vlow`/`vmin`); optionally add read-only `rpm_master_stats` DT slices.
-3. **Display polish:** test removing `0002` (`t_clk_post/pre`) and `0003` (stock vid timing writes + DSI0 resync) one at a time on `7.3.11`; E-Ink service/compositor bridge with local factory WBF (`/lib/firmware`, never committed).
-4. **Optional hardware & personal split:** `focaltech@08` touch DT (`GPIO 41`), `onyx_hall` (`GPIO 34`), KOReader / terminal / app drawer, `CONFIG_ZRAM`, `qpnp-qg-lite` SoC coulomb counter, and keeping personal dashboard tweaks in a separate repo/branch.
+1. **Optional display cleanup (RAM tests):** test removing `0002` (`t_clk_post/pre`) and `0003` (stock vid timing writes + DSI0 resync) one at a time on `7.3.11`.
+2. **Interactive E-Ink features:** `focaltech@08` touch DT (`GPIO 80/71/41` w/ idle power-gating), `onyx_hall` (`GPIO 34`), `758×1024` display bridge (local factory WBF `/lib/firmware`, never committed) for KOReader, terminal, and app drawer.
+3. **Optional tweaks & personal split:** `CONFIG_ZRAM`, `qpnp-qg-lite` SoC coulomb counter, trim unused defconfig drivers (`Image` shrink), and keep personal dashboard tweaks in a separate repo/branch.

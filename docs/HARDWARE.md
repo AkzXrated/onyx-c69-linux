@@ -108,7 +108,7 @@ All details below were verified directly on live hardware (Android 11 ADB + RAM-
 
 | Partition | Size | Notes |
 | --- | --- | --- |
-| `boot_a` / `boot_b` | 96 MiB (`0x6000000`) | Identical on stock. **`boot_a` now runs mainline Linux `v6.19.14` (`slot-successful:a:yes`). Never switch active slot to `boot_b`** (`slot-retry-count:b:0`, untested `_b` firmware). |
+| `boot_a` / `boot_b` | 96 MiB (`0x6000000`) | Identical on stock. **`boot_a` now runs mainline Linux `v7.3.11` LTS (`slot-successful:a:yes`; prior `v28` `v6.19.14` tagged at `v28-6.19.14`). Never switch active slot to `boot_b`** (`slot-retry-count:b:0`, untested `_b` firmware). |
 | `recovery_a` / `recovery_b` | 96 MiB (`0x6000000`) | Use `fastboot boot` in RAM during dev |
 | `dtbo_a` / `dtbo_b` | 24 MiB (`0x1800000`) | **Keep intact** — Onyx panel/FPGA/PMIC overlay checked by `abl` |
 | `vbmeta_a` / `vbmeta_b` | 64 KiB (`0x10000`) | AVB 1.0 |

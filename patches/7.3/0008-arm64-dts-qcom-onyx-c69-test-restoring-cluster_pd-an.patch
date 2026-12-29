@@ -1,0 +1,85 @@
+From a0cdcfb167ed94c34017c0aeb8e0977dc0413b33 Mon Sep 17 00:00:00 2001
+From: AkzXrated <8993615+AkzXrated@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 21:06:06 +0530
+Subject: [PATCH] arm64: dts: qcom: onyx-c69: test restoring cluster_pd and
+ rpm_master_stats
+
+---
+ arch/arm64/boot/dts/qcom/qcs2290-onyx-c69.dts | 50 ++++++++++++-------
+ 1 file changed, 33 insertions(+), 17 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/qcs2290-onyx-c69.dts b/arch/arm64/boot/dts/qcom/qcs2290-onyx-c69.dts
+index 0e92a44f3..4b6d6ff66 100644
+--- a/arch/arm64/boot/dts/qcom/qcs2290-onyx-c69.dts
++++ b/arch/arm64/boot/dts/qcom/qcs2290-onyx-c69.dts
+@@ -69,6 +69,16 @@ key-page-down {
+ 		};
+ 	};
+ 
++	stats {
++		compatible = "qcom,rpm-master-stats";
++		qcom,rpm-msg-ram = <&apss_master_stats>,
++				   <&mpss_master_stats>,
++				   <&adsp_master_stats>,
++				   <&cdsp_master_stats>,
++				   <&tz_master_stats>;
++		qcom,master-names = "APSS", "MPSS", "ADSP", "CDSP", "TZ";
++	};
++
+ 	vph_pwr: regulator-vph-pwr {
+ 		compatible = "regulator-fixed";
+ 		regulator-name = "vph_pwr";
+@@ -103,23 +113,7 @@ ramoops@5d000000 {
+ 	};
+ };
+ 
+-&cpu_pd0 {
+-	/delete-property/ power-domains;
+-};
+-
+-&cpu_pd1 {
+-	/delete-property/ power-domains;
+-};
+-
+-&cpu_pd2 {
+-	/delete-property/ power-domains;
+-};
+-
+-&cpu_pd3 {
+-	/delete-property/ power-domains;
+-};
+-
+-/delete-node/ &cluster_pd;
++/* cluster_pd + cpu_pd0..3 power-domains restored from agatti.dtsi for deep-idle test */
+ 
+ &qupv3_id_0 {
+ 	status = "okay";
+@@ -540,3 +534,25 @@ &venus {
+ &xo_board {
+ 	clock-frequency = <38400000>;
+ };
++
++&rpm_msg_ram {
++	apss_master_stats: sram@150 {
++		reg = <0x150 0x48>;
++	};
++
++	mpss_master_stats: sram@1150 {
++		reg = <0x1150 0x48>;
++	};
++
++	adsp_master_stats: sram@2150 {
++		reg = <0x2150 0x48>;
++	};
++
++	cdsp_master_stats: sram@3150 {
++		reg = <0x3150 0x48>;
++	};
++
++	tz_master_stats: sram@4150 {
++		reg = <0x4150 0x48>;
++	};
++};
+-- 
+2.56.1
+
