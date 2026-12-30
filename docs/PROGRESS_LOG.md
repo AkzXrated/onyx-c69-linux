@@ -362,6 +362,11 @@
   - **Safe Wi-Fi-first USB sleep:** installed `/usr/local/bin/usb_sleep` and `/usr/local/bin/usb_on` on persistent rootfs; updated `/etc/local.d/10-c69-hw.start` to run `usb_sleep` **only after `wlan0` gets an IPv4 lease** (keeping `g_ether` as fallback if Wi-Fi fails).
   - **Flashed to `boot_a` & tagged `v7.3.11-base`:** flashed `out/c69-mainline-shim-7.3.11-idle-test.img` to **`boot_a` only**, cold-boot verified, marked `qbootctl -m a`.
 
+- **2026-12-30 — Fix HS-only `dwc3` USB gadget bug (`0009`: `qcom,select-utmi-as-pipe-clk;`) for 24×7 USB-tether mode:**
+  - **Root cause:** disabling `&usb_qmpphy` without `qcom,select-utmi-as-pipe-clk;` on `&usb` left `QSCRATCH GENERAL_CFG` (`0x04ef8808`) at `0x00000004` (`PIPE_UTMI_CLK_SEL=0`, `PIPE3_PHYSTATUS_SW=0`). As a result, `DEPCMD(0)` hung at `0x00000401` (`CMDACT=1 | SETEPCONFIG`), `dwc3` logged `failed to enable ep0out`, and `dwc3_gadget_enable_irq()` was never reached — preventing enumeration on cold boot or hotplug whenever ABL didn't leave those bits set.
+  - **Fix (`patches/7.3/0009-arm64-dts-qcom-onyx-c69-select-UTMI-as-PIPE-clock-fo.patch`):** added `qcom,select-utmi-as-pipe-clk;` under `&usb` (`GENERAL_CFG` → `0x0000000d`). Verified live with OpenWrt `cdc_ether` (`172.16.42.2` ↔ `172.16.42.1`, **`1.055 ms`** LAN ping, **`21.0 ms`** internet, `remoteproc0=offline`, Wi-Fi RF rails `l7`/`l10`/`l22` all `disabled`).
+  - **Flashed to `boot_a` & cold-boot verified:** flashed `out/c69-mainline-shim-7.3.11-usb-fix.img` to **`boot_a` only**, confirmed `0525:a4a2` enumerates on cold boot with zero `ep0out` errors, and marked `qbootctl -m a`.
+
 ## Next Session Resume Checklist
 1. **Optional display cleanup (RAM tests):** test removing `0002` (`t_clk_post/pre`) and `0003` (stock vid timing writes + DSI0 resync) one at a time on `7.3.11`.
 2. **Interactive E-Ink features:** `focaltech@08` touch DT (`GPIO 80/71/41` w/ idle power-gating), `onyx_hall` (`GPIO 34`), `758×1024` display bridge (local factory WBF `/lib/firmware`, never committed) for KOReader, terminal, and app drawer.

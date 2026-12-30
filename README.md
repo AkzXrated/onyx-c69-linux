@@ -13,7 +13,7 @@ Standalone **mainline Linux `v7.3.11` LTS** (`c69-7.3`; prior `v28` `v6.19.14` t
 | Subsystem | Status | Notes |
 | --- | --- | --- |
 | **Standalone Boot (`boot_a` + `PARTLABEL=userdata`)** | **Verified live** | Cold-boots straight into **Linux `7.3.11`** + **Alpine `3.25.1` `aarch64`** (`noatime,commit=60`, `tmpfs` `/tmp` + `/var/log`) in ~28 s; `v28` (`6.19.14`) preserved at tag `v28-6.19.14` & `backup/v28_baseline/` |
-| **Repeatable `7.3.y` LTS Updates** | **Ready** | [scripts/build_kernel.sh](scripts/build_kernel.sh) + [scripts/update_kernel_73.sh](scripts/update_kernel_73.sh) (checks `kernel.org`, rebases `c69-7.3`, builds RAM-test image, never flashes); 7 atomic patches in `patches/7.3/` + `configs/c69-7.3.config` |
+| **Repeatable `7.3.y` LTS Updates** | **Ready** | [scripts/build_kernel.sh](scripts/build_kernel.sh) + [scripts/update_kernel_73.sh](scripts/update_kernel_73.sh) (checks `kernel.org`, rebases `c69-7.3`, builds RAM-test image, never flashes); 9 atomic patches in `patches/7.3/` + `configs/c69-7.3.config` |
 | **A/B Slot Safety (`qbootctl -m a`)** | **Verified live** | `SLOT _a: Active=1, Successful=1, Bootable=1`; slot B untouched (`Active=0, Successful=0`) |
 | **Kernel `TPS6518x` HV Shutoff Guard** | **Verified live** | [patches/onyx-c69-tps6518x.c](patches/onyx-c69-tps6518x.c) (`/dev/tps6518x`, `system_percpu_wq` on `7.3.11`) owns `I2C0 0x68` + GPIOs `46/47/48/99` + `vdd1v8` refcount; verified `kill -9`, `5 s` timeout, `EBUSY`, and `blank=4` reads |
 | **Live-Stats E-Ink Dashboard** | **Verified live** | [scripts/eink_dashboard.c](scripts/eink_dashboard.c) uses `/dev/tps6518x` exclusively; auto-renders on boot + every 5 min via `crond`, then sleeps back to `0 mW` (`l18`/`l5` disabled) |

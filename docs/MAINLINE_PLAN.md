@@ -20,7 +20,7 @@ The Onyx Boox `C69_M_STAR` runs on Qualcomm `QCS2290` / Scuba IoT (`qcm2290` / `
    - Memory map & reserved regions (`cont_splash_region@5c000000`, `ramoops@5d000000`).
    - Built position-independent ARM64 **`scripts/dtb_shim.S`** to pass the stock DTB check (`ufdt_apply_overlay(dtbo_a)`) in `abl_a`, then swap `x0` to `qcs2290-onyx-c69.dtb`.
    - Disabled `&uart4` and removed `earlycon=msm_geni_serial,0x4a90000` (no bound driver even in TWRP).
-   - Forced `ssusb@4e00000` (`dwc3`) to high-speed peripheral mode (`CONFIG_PHY_QCOM_QUSB2=y`, `&usb_qmpphy` disabled) for USB-C `g_ether` networking (`172.16.42.1/24`).
+   - Forced `ssusb@4e00000` (`dwc3`) to high-speed peripheral mode (`CONFIG_PHY_QCOM_QUSB2=y`, `&usb_qmpphy` disabled, **`qcom,select-utmi-as-pipe-clk;`** on `&usb` — patch `0009`, required so `QSCRATCH GENERAL_CFG` selects UTMI as PIPE clock instead of hanging `ep0out` at `DEPCMD(0)=0x401`) for USB-C `g_ether` networking (`172.16.42.1/24`).
    - Enabled `pm2250` regulators (`pm4125_l20` clamped to `2856–2960 mV`, `pm4125_l18` at `1800 mV`), `pwrkey`, `resin`, `gpio-keys`, `sdhc_1` (eMMC), `sdhc_2` (MicroSD), `i2c1`, and `i2c2`.
 3. **First RAM-only boot (`fastboot boot`) — Verified live**
    - Originally booted into embedded `initramfs` with `g_ether` (`0525:a4a2`) in ~5 s and a temporary USB-only debug shell (now retired and removed in favor of key-only `dropbear` SSH).

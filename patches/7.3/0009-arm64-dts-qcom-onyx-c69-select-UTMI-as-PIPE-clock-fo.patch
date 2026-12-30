@@ -1,0 +1,25 @@
+From 43b7151a27f7a2dd2795ac083a6b85e7e68f919a Mon Sep 17 00:00:00 2001
+From: AkzXrated <8993615+AkzXrated@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 23:09:15 +0530
+Subject: [PATCH] arm64: dts: qcom: onyx-c69: select UTMI as PIPE clock for
+ HS-only USB
+
+---
+ arch/arm64/boot/dts/qcom/qcs2290-onyx-c69.dts | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/qcs2290-onyx-c69.dts b/arch/arm64/boot/dts/qcom/qcs2290-onyx-c69.dts
+index 4b6d6ff66..58f312196 100644
+--- a/arch/arm64/boot/dts/qcom/qcs2290-onyx-c69.dts
++++ b/arch/arm64/boot/dts/qcom/qcs2290-onyx-c69.dts
+@@ -364,6 +364,7 @@ &uart4 {
+ };
+ 
+ &usb {
++	qcom,select-utmi-as-pipe-clk;
+ 	status = "okay";
+ };
+ 
+-- 
+2.56.1
+
